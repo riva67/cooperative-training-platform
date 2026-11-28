@@ -1,8 +1,8 @@
 import React from 'react';
-import { LayoutDashboard, CheckSquare, FileText, Building2, Bell, ShieldCheck, LogOut, Briefcase, CalendarCheck } from 'lucide-react';
+import { LayoutDashboard, CheckSquare, FileText, Building2, Bell, ShieldCheck, LogOut, Briefcase, CalendarCheck, MessageSquare, ClipboardList, UserCircle } from 'lucide-react';
 
 // Design: emerald theme (Ghadah's update). Connected: opportunities tab, unread-notifications badge, real logout.
-export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, onLogout }) {
+export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, unreadMessages = 0, onLogout }) {
   const menuItems = [
     { id: 'dashboard', label: 'الرئيسية', icon: LayoutDashboard },
     { id: 'opportunities', label: 'فرص التدريب', icon: Briefcase },
@@ -10,8 +10,12 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, onLo
     { id: 'attendance', label: 'الحضور والانصراف', icon: CalendarCheck },
     { id: 'reports', label: 'التقارير الأسبوعية', icon: FileText },
     { id: 'tasks', label: 'المهام والجدول', icon: CheckSquare },
+    { id: 'notes', label: 'ملاحظات المشرف', icon: ClipboardList },
+    { id: 'messages', label: 'الرسائل', icon: MessageSquare },
     { id: 'notifications', label: 'الإشعارات', icon: Bell },
+    { id: 'profile', label: 'الملف الشخصي', icon: UserCircle },
   ];
+  const badges = { notifications: unreadCount, messages: unreadMessages };
 
   return (
     <aside className="w-64 bg-slate-900 text-slate-300 h-screen fixed right-0 top-0 flex flex-col justify-between border-l border-slate-800 shadow-xl z-20 rtl" dir="rtl">
@@ -44,9 +48,9 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, onLo
               >
                 <Icon size={18} className={isActive ? 'text-white' : 'text-emerald-500'} />
                 <span className="flex-1 text-right">{item.label}</span>
-                {item.id === 'notifications' && unreadCount > 0 && (
+                {badges[item.id] > 0 && (
                   <span className="bg-rose-500 text-white text-[10px] font-bold min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center">
-                    {unreadCount > 99 ? '99+' : unreadCount}
+                    {badges[item.id] > 99 ? '99+' : badges[item.id]}
                   </span>
                 )}
               </button>

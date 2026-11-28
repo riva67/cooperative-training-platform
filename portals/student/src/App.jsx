@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import Login from './Login';
-import { api, getSavedUser, clearSession, consumeHashSession } from './api';
+import MessagesTab from './components/MessagesTab';
+import NotesTab from './components/NotesTab';
+import ProfileTab from './components/ProfileTab';
+import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession } from './api';
+import { notificationText, tabForNotification } from './notificationText';
 import { 
   Clock, CheckCircle2, FileText, Building2, Calendar, 
   AlertCircle, Upload, Image as ImageIcon, Plus,
-  LogIn, LogOut, CheckSquare, Send, X, MapPin, AlertTriangle, FileCheck, Eye,
+  LogIn, LogOut, CheckSquare, Send, X, AlertTriangle, FileCheck, Eye,
   Briefcase, Printer
 } from 'lucide-react';
 
@@ -44,15 +48,6 @@ function timeAgo(iso) {
   return `منذ ${Math.floor(hours / 24)} يوم`;
 }
 
-// Opens the related tab when a notification is clicked (the backend sends its messages in English)
-function tabForNotification(message) {
-  const m = message.toLowerCase();
-  if (m.includes('report')) return 'reports';
-  if (m.includes('attendance')) return 'attendance';
-  if (m.includes('application') || m.includes('nominated') || m.includes('opportunit')) return 'opportunities';
-  return null;
-}
-
 // Working days (Sunday-Thursday) from the start of the training until yesterday with NO attendance record
 function missingWorkdays(startIso, endIso, recordDates, todayStr, maxDays = 14) {
   const out = [];
@@ -88,11 +83,18 @@ export default function App() {
     setUser(null);
   };
 
+  // the name was changed on the profile page
+  const handleNameChange = (name) => {
+    const updated = { ...user, name };
+    saveSession(getToken(), updated);
+    setUser(updated);
+  };
+
   if (!user) return <Login onLogin={setUser} />;
-  return <Portal key={user.id} user={user} onLogout={handleLogout} />;
+  return <Portal key={user.id} user={user} onLogout={handleLogout} onNameChange={handleNameChange} />;
 }
 
-function Portal({ user, onLogout }) {
+function Portal({ user, onLogout, onNameChange }) {
   const [activeTab, setActiveTab] = useState('dashboard');
 
   // ================= البيانات القادمة من الـ backend =================
@@ -123,6 +125,11 @@ function Portal({ user, onLogout }) {
     setNotifications(data.items);
     setUnreadCount(data.unreadCount);
   }, []);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const refreshUnreadMessages = useCallback(async () => {
+    const { count } = await api.unreadMessages();
+    setUnreadMessages(count);
+  }, []);
   const refreshApplications = useCallback(async () => {
     const { items } = await api.myApplications();
     setApplications(items);
@@ -140,6 +147,7 @@ function Portal({ user, onLogout }) {
         refreshReports(),
         refreshNotifications(),
         refreshApplications(),
+        refreshUnreadMessages(),
         current ? refreshAttendance(current.id) : Promise.resolve(),
       ]);
     } catch (err) {
@@ -147,17 +155,28 @@ function Portal({ user, onLogout }) {
     } finally {
       setLoading(false);
     }
-  }, [refreshReports, refreshNotifications, refreshApplications, refreshAttendance]);
+  }, [refreshReports, refreshNotifications, refreshApplications, refreshUnreadMessages, refreshAttendance]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
-  // new notifications appear automatically (checked every minute)
+  // new notifications and messages appear automatically (checked every minute)
   useEffect(() => {
-    const timer = setInterval(() => refreshNotifications().catch(() => {}), 60000);
+    const timer = setInterval(() => {
+      refreshNotifications().catch(() => {});
+      refreshUnreadMessages().catch(() => {});
+    }, 60000);
     return () => clearInterval(timer);
-  }, [refreshNotifications]);
+  }, [refreshNotifications, refreshUnreadMessages]);
+
+  const academicSupervisorUser = useMemo(() => {
+    const u = assignment?.academicSupervisor?.user;
+    return u ? { id: u.id, name: u.name } : null;
+  }, [assignment]);
+  const onMessagesRead = useCallback(() => {
+    refreshUnreadMessages().catch(() => {});
+  }, [refreshUnreadMessages]);
 
   // Requests the backend has no structured endpoint for (forgotten check-out fix, absence excuse)
   // are sent to the academic supervisor as a message. We remember which days were already sent.
@@ -260,7 +279,7 @@ function Portal({ user, onLogout }) {
         else if (r.status === 'EXCUSED') note = 'اعتمد المشرف العذر';
         else if (r.status === 'ABSENT') note = 'لم يتم تسجيل حضور - متاح تقديم عذر';
         else if (worked !== null && worked < REQUIRED_DAILY_HOURS) note = `أقل من الحد الأدنى (${REQUIRED_DAILY_HOURS} ساعات)`;
-        else note = 'مكتمل - نطاق الجامعة';
+        else note = 'مكتمل';
       }
 
       return { id: `a${r.id}`, day, date, checkIn, checkOut, hours, status, note };
@@ -300,8 +319,6 @@ function Portal({ user, onLogout }) {
   );
   const hoursProgress = Math.min(100, Math.round((workedHours / TOTAL_TRAINING_HOURS) * 100));
 
-  const [isWithinCampus, setIsWithinCampus] = useState(true);
-
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [permissionReason, setPermissionReason] = useState('');
   
@@ -317,10 +334,6 @@ function Portal({ user, onLogout }) {
     }
     if (hasPendingForgotCheckout) {
       alert('⚠️ لديك يوم سابق غير مغلق بالانصراف! يرجى تقديم طلب تصحيح انصراف أولاً.');
-      return;
-    }
-    if (!isWithinCampus) {
-      alert('⚠️ يرجى التواجد داخل نطاق الجامعة / مقر التدريب لتسجيل الحضور.');
       return;
     }
     setBusy(true);
@@ -625,6 +638,60 @@ function Portal({ user, onLogout }) {
   const semesterLabel =
     [assignment?.semester, assignment?.academicYear].filter(Boolean).join(' - ') || 'التدريب التعاوني';
 
+  // تنبيهات الرئيسية — محسوبة من البيانات الفعلية
+  const dashboardAlerts = (() => {
+    const alerts = []; // { tone: 'warn' | 'info', title, text, tab }
+    if (!assignment) {
+      if (applications.length === 0) {
+        alerts.push({ tone: 'info', title: 'ابدأ بالتقديم', text: 'لم تقدم على أي فرصة تدريبية بعد.', tab: 'opportunities' });
+      } else {
+        const waiting = applications.filter((a) => a.status === 'PENDING' || a.status === 'NOMINATED').length;
+        if (waiting) alerts.push({ tone: 'info', title: 'طلباتك قيد المعالجة', text: `لديك ${waiting} طلب بانتظار القرار.`, tab: 'opportunities' });
+      }
+    }
+    if (hasPendingForgotCheckout) {
+      alerts.push({ tone: 'warn', title: 'انصراف غير مسجل', text: 'لديك يوم سابق بدون انصراف، قدّم طلب اعتماد انصراف.', tab: 'attendance' });
+    }
+    const rejected = reports.filter((r) => r.rawStatus === 'REJECTED');
+    if (rejected.length) {
+      alerts.push({ tone: 'warn', title: 'تقرير مرفوض', text: `${rejected.map((r) => r.week).join('، ')} — عدّله وأعد إرساله.`, tab: 'reports' });
+    }
+    if (assignment?.status === 'ACTIVE') {
+      const start = new Date(`${assignment.startDate.slice(0, 10)}T00:00:00Z`);
+      const end = new Date(`${assignment.endDate.slice(0, 10)}T00:00:00Z`);
+      const today = new Date(`${todayStr}T00:00:00Z`);
+      const totalWeeks = Math.max(1, Math.ceil((end - start + 864e5) / (7 * 864e5)));
+      const currentWeek = Math.floor((today - start) / (7 * 864e5)) + 1;
+      const submittedWeeks = new Set(reports.filter((r) => r.type === 'WEEKLY').map((r) => r.weekNumber));
+      if (currentWeek >= 1) {
+        const missing = [];
+        for (let w = 1; w <= Math.min(currentWeek - 1, totalWeeks); w++) if (!submittedWeeks.has(w)) missing.push(w);
+        if (missing.length) {
+          alerts.push({ tone: 'warn', title: 'تقارير أسبوعية متأخرة', text: `لم تسلّم تقرير الأسبوع: ${missing.join('، ')}.`, tab: 'reports' });
+        }
+        if (currentWeek <= totalWeeks && !submittedWeeks.has(currentWeek)) {
+          alerts.push({ tone: 'info', title: 'تقرير هذا الأسبوع', text: `أنت في الأسبوع ${currentWeek} من ${totalWeeks}، سلّم تقريره قبل نهاية الأسبوع.`, tab: 'reports' });
+        }
+      }
+      const daysLeft = Math.round((end - today) / 864e5);
+      if (daysLeft <= 14 && !reports.some((r) => r.type === 'FINAL')) {
+        alerts.push({
+          tone: daysLeft < 0 ? 'warn' : 'info',
+          title: 'التقرير النهائي',
+          text: daysLeft < 0 ? 'انتهت فترة التدريب ولم تسلّم التقرير النهائي.' : `باقي ${daysLeft} يوم على نهاية التدريب، جهّز التقرير النهائي.`,
+          tab: 'reports',
+        });
+      }
+    }
+    if (unreadMessages > 0) {
+      alerts.push({ tone: 'info', title: 'رسائل جديدة', text: `لديك ${unreadMessages} رسالة غير مقروءة من المشرف.`, tab: 'messages' });
+    }
+    if (unreadCount > 0) {
+      alerts.push({ tone: 'info', title: 'إشعارات جديدة', text: `لديك ${unreadCount} إشعار غير مقروء.`, tab: 'notifications' });
+    }
+    return alerts;
+  })();
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500 text-sm">
@@ -655,7 +722,13 @@ function Portal({ user, onLogout }) {
   return (
     <div className="min-h-screen bg-slate-50 flex rtl" dir="rtl">
       {/* القائمة الجانبية */}
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} unreadCount={unreadCount} onLogout={onLogout} />
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        unreadCount={unreadCount}
+        unreadMessages={unreadMessages}
+        onLogout={onLogout}
+      />
 
       {/* المحتوى الرئيسي */}
       <main className="flex-1 mr-64">
@@ -835,10 +908,25 @@ function Portal({ user, onLogout }) {
                   تنبيهات مهمة
                 </h2>
                 <div className="space-y-3">
-                  <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl">
-                    <p className="text-xs font-semibold text-amber-800">تذكير تسليم التقرير</p>
-                    <p className="text-xs text-amber-600 mt-1">يرجى رفع تقرير الأسبوع الحالي قبل يوم الخميس.</p>
-                  </div>
+                  {dashboardAlerts.length === 0 && (
+                    <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl p-3">
+                      لا توجد تنبيهات — كل شيء مكتمل ✅
+                    </p>
+                  )}
+                  {dashboardAlerts.map((a) => (
+                    <button
+                      key={a.title}
+                      onClick={() => setActiveTab(a.tab)}
+                      className={`w-full text-right p-3 border rounded-xl transition ${
+                        a.tone === 'warn'
+                          ? 'bg-amber-50 border-amber-100 hover:bg-amber-100/70'
+                          : 'bg-slate-50 border-slate-100 hover:bg-slate-100'
+                      }`}
+                    >
+                      <p className={`text-xs font-semibold ${a.tone === 'warn' ? 'text-amber-800' : 'text-slate-700'}`}>{a.title}</p>
+                      <p className={`text-xs mt-1 ${a.tone === 'warn' ? 'text-amber-600' : 'text-slate-500'}`}>{a.text}</p>
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -972,26 +1060,12 @@ function Portal({ user, onLogout }) {
               </div>
             )}
 
-            <div className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex justify-between items-center text-xs">
-              <div className="flex items-center gap-2">
-                <MapPin size={18} className={isWithinCampus ? "text-emerald-600" : "text-rose-500"} />
-                <span className="font-semibold text-slate-700">الموقع الجغرافي التلقائي:</span>
-                <span className={isWithinCampus ? "text-emerald-600 font-bold bg-emerald-50 px-2 py-1 rounded-lg" : "text-rose-600 font-bold bg-rose-50 px-2 py-1 rounded-lg"}>
-                  {isWithinCampus ? "داخل حرم الجامعة / مقر التدريب ✅" : "خارج نطاق الجامعة ❌"}
-                </span>
-              </div>
-              <button 
-                onClick={() => setIsWithinCampus(!isWithinCampus)}
-                className="text-slate-400 hover:text-slate-600 text-[11px] underline"
-              >
-                (تجربة الموقع: {isWithinCampus ? "تبديل إلى خارج الجامعة" : "تبديل إلى داخل الجامعة"})
-              </button>
-            </div>
-
             <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex flex-col md:flex-row justify-between items-center gap-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">تسجيل الحضور والانصراف (M-CheckIn)</h2>
-                <p className="text-xs text-slate-500 mt-1">يلزم التواجد داخل نطاق الجامعة وإكمال 6 ساعات عمل يومية.</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {assignment ? `في مقر التدريب: ${orgName}` : 'لا يوجد تدريب مسجل لك حالياً'} — يلزم إكمال {REQUIRED_DAILY_HOURS} ساعات عمل يومية.
+                </p>
               </div>
 
               <div className="flex items-center gap-3">
@@ -1605,13 +1679,19 @@ function Portal({ user, onLogout }) {
               >
                 <span className="text-lg mt-0.5">{n.isRead ? '🔔' : '📌'}</span>
                 <div className="flex-1">
-                  <p className={`text-sm ${n.isRead ? 'text-slate-600' : 'font-bold text-slate-800'}`}>{n.message}</p>
+                  <p className={`text-sm ${n.isRead ? 'text-slate-600' : 'font-bold text-slate-800'}`}>{notificationText(n.message)}</p>
                   <span className="text-[10px] text-slate-400 mt-2 block">{timeAgo(n.createdAt)}</span>
                 </div>
               </div>
             ))}
           </div>
         )}
+
+        {activeTab === 'notes' && <NotesTab assignment={assignment} />}
+
+        {activeTab === 'messages' && <MessagesTab supervisor={academicSupervisorUser} onRead={onMessagesRead} />}
+
+        {activeTab === 'profile' && <ProfileTab onNameChange={onNameChange} />}
 
         {/* خطاب التدريب */}
         {letter && (

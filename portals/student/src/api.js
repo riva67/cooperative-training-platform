@@ -134,4 +134,16 @@ export const api = {
     return request('POST', '/attachments', { formData });
   },
   sendMessage: (data) => request('POST', '/messages', { body: data }),
+  // conversation with the academic supervisor (oldest first; opening it marks their messages as read)
+  thread: (userId) => request('GET', `/messages/with/${userId}?limit=100`),
+  unreadMessages: () => request('GET', '/messages/unread-count'),
+
+  // notes the academic supervisor wrote about the training (newest first)
+  notes: (assignmentId) => request('GET', `/assignments/${assignmentId}/notes`),
+
+  // profile
+  me: () => request('GET', '/auth/me'),
+  updateProfile: (data) => request('PATCH', '/auth/profile', { body: data }),
+  changePassword: (currentPassword, newPassword) =>
+    request('PATCH', '/auth/password', { body: { currentPassword, newPassword } }),
 };
