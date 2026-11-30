@@ -90,6 +90,7 @@ cd backend
 npm run test:smoke      # login, roles, permissions, assignments, logs
 npm run test:flow       # full training lifecycle
 npm run test:provider   # account approval, provider portal, impact indicators
+npm run test:tasks      # training tasks and documented activities
 ```
 
 ## Main features
@@ -101,6 +102,7 @@ npm run test:provider   # account approval, provider portal, impact indicators
 | Applications → nomination (supervisor, by GPA) → acceptance (provider) → placement (admin) | student, supervisor, provider, admin |
 | Daily check-in / check-out, attendance corrections, absence warnings | student, provider, supervisor |
 | Weekly / final reports with files, review and resubmission | student, supervisor, provider |
+| Training tasks (given by the provider, tracked by the student) and activities documented with photos | provider, student, supervisor |
 | Field visits: booked by the supervisor, answered by the provider | supervisor, provider |
 | University forms: (1) trainee commencement, (2) provider evaluation with signature; training letter | provider, supervisor, student |
 | Final grade (out of 100) and post-training employment | supervisor, student |

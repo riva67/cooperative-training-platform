@@ -14,6 +14,7 @@ const PROVIDER_REPORT_AR = {
 const org = (name) => name.replace(/\.+$/, '');
 
 const RULES = [
+  [/^New task from (.+?): (.+)$/, (who, title) => `مهمة جديدة من ${who}: ${title}`],
   [/^Your application was approved$/, () => 'تم قبول طلبك.'],
   [/^You have been placed at (.+?): (.+)$/, (o, title) => `تم تعيينك للتدريب في ${org(o)}: ${title}`],
   [/^Your training assignment is now (\w+)$/, (s) => `حالة تدريبك الآن: ${ASSIGNMENT_AR[s] || s}`],
@@ -47,6 +48,7 @@ export function notificationText(message) {
 // Which tab a notification opens (matched on the original English text)
 export function tabForNotification(message) {
   const m = message.toLowerCase();
+  if (m.startsWith('new task from')) return 'tasks';
   if (m.includes('note')) return 'notes';
   if (m.includes('report') || m.includes('warning')) return 'reports';
   if (m.includes('attendance')) return 'attendance';

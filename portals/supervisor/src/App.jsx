@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-// Connected to the backend. (src/mockApi.js has the same functions with demo data, for working without the server.)
+import TraineeWork from "./TraineeWork";
+// Connected to the backend (all requests are in src/api.js).
 import {
   api, STUDENT_REQUEST_SUBJECTS, MAIN_PORTAL_URL, getToken, saveSession, clearSession, consumeHashSession,
 } from "./api";
@@ -865,6 +866,8 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+
+                  <TraineeWork assignmentId={followUpRow.assignment.id} />
                 </div>
               )}
             </section>

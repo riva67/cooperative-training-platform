@@ -63,6 +63,8 @@ app.use(require('./modules/reports/reports.routes'));
 app.use(require('./modules/supervision/supervision.routes'));     // notes, final grades, /supervisor/students
 app.use(require('./modules/notifications/notifications.routes'));
 app.use(require('./modules/stats/stats.routes'));
+app.use(require('./modules/tasks/tasks.routes'));                 // training tasks given to the trainee
+app.use(require('./modules/activities/activities.routes'));       // activities the trainee documents with photos
 
 app.use(notFound);
 app.use(errorHandler);

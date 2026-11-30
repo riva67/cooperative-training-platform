@@ -9,7 +9,7 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, unre
     { id: 'activities', label: 'توثيق الأنشطة', icon: Building2 },
     { id: 'attendance', label: 'الحضور والانصراف', icon: CalendarCheck },
     { id: 'reports', label: 'التقارير الأسبوعية', icon: FileText },
-    { id: 'tasks', label: 'المهام والجدول', icon: CheckSquare },
+    { id: 'tasks', label: 'المهام', icon: CheckSquare },
     { id: 'notes', label: 'ملاحظات المشرف', icon: ClipboardList },
     { id: 'messages', label: 'الرسائل', icon: MessageSquare },
     { id: 'notifications', label: 'الإشعارات', icon: Bell },

@@ -94,6 +94,13 @@ router.get(
       });
       allowed = inReport > 0;
     }
+    if (!allowed) {
+      // photo of a documented activity on an assignment this user can access
+      const inActivity = await prisma.activity.count({
+        where: { imageId: id, assignment: assignmentAccessWhere(req.user) },
+      });
+      allowed = inActivity > 0;
+    }
     if (!allowed) throw new HttpError(403, 'You do not have access to this file');
 
     res.download(path.join(UPLOAD_DIR, attachment.storedName), attachment.originalName, (err) => {

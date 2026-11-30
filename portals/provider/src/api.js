@@ -118,6 +118,19 @@ export const api = {
   // field visits requested by academic supervisors
   visits: () => get('/visits' + qs({ limit: 100 })),
   respondVisit: (id, decision, message) => request('PATCH', `/visits/${id}/respond`, { decision, message: message || undefined }),
+
+  // tasks given to the trainees + the activities they document
+  tasks: (assignmentId) => get('/tasks' + qs({ assignmentId })),
+  createTask: (data) => request('POST', '/tasks', data),
+  updateTask: (id, data) => request('PATCH', `/tasks/${id}`, data),
+  deleteTask: (id) => request('DELETE', `/tasks/${id}`),
+  activities: (assignmentId) => get('/activities' + qs({ assignmentId })),
+  // a photo needs the login token, so it is fetched and shown through a temporary blob: URL
+  attachmentObjectUrl: async (id) => {
+    const res = await fetch(`${API_URL}/attachments/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new ApiError(res.status, 'تعذر تحميل الصورة');
+    return URL.createObjectURL(await res.blob());
+  },
 };
 
 // ── helpers shared by the screens ──

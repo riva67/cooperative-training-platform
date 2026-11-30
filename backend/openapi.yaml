@@ -47,6 +47,8 @@ tags:
     description: Academic supervisor monitoring, notes, evaluations, final grade
   - name: Visits
     description: Field visits booked by the academic supervisor and approved by the training organization
+  - name: Tasks
+    description: Tasks the training provider / academic supervisor give the trainee, and activities the trainee documents with photos
   - name: Messages
     description: Chat and email-style messages with attachments between supervisors, students and organizations
   - name: Notifications
@@ -1656,6 +1658,168 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /tasks:
+    post:
+      tags: [Tasks]
+      summary: Give the trainee a task
+      description: "✅ **Implemented**. **ORG_SUPERVISOR** or **ACADEMIC_SUPERVISOR** of an ACTIVE assignment, or ADMIN. The student is notified."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignmentId, title]
+              properties:
+                assignmentId: { type: integer }
+                title: { type: string, maxLength: 200 }
+                description: { type: string }
+                dueDate: { type: string, format: date, example: '2026-12-10' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Tasks]
+      summary: List tasks
+      description: "✅ **Implemented**. Scoped like assignments: the student sees their own, supervisors their trainees'. Sorted by due date."
+      parameters:
+        - { name: assignmentId, in: query, schema: { type: integer } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TaskStatus' } }
+      responses:
+        '200':
+          description: Tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Task' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /tasks/{id}:
+    patch:
+      tags: [Tasks]
+      summary: Edit a task
+      description: "✅ **Implemented**. The author (or ADMIN). Send null to clear description / dueDate."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string, nullable: true }
+                dueDate: { type: string, format: date, nullable: true }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Tasks]
+      summary: Delete a task
+      description: "✅ **Implemented**. The author (or ADMIN)."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /tasks/{id}/status:
+    patch:
+      tags: [Tasks]
+      summary: The trainee updates the progress of a task
+      description: "✅ **Implemented**. **STUDENT** of that assignment. Moving to DONE sets completedAt and notifies the author."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/TaskStatus' }
+                studentNote: { type: string }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /activities:
+    post:
+      tags: [Tasks]
+      summary: Document an activity (توثيق نشاط)
+      description: "✅ **Implemented**. **STUDENT**, on their own assignment. Upload the photo first with POST /attachments (PNG or JPG) and send its id. The date defaults to today and cannot be in the future."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignmentId, title]
+              properties:
+                assignmentId: { type: integer }
+                title: { type: string, maxLength: 200 }
+                description: { type: string }
+                date: { type: string, format: date }
+                imageId: { type: integer }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Activity' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Tasks]
+      summary: List documented activities
+      description: "✅ **Implemented**. Scoped like assignments. Newest first."
+      parameters:
+        - { name: assignmentId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Activities
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Activity' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /activities/{id}:
+    delete:
+      tags: [Tasks]
+      summary: Delete an activity
+      description: "✅ **Implemented**. The trainee who added it (or ADMIN)."
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Deleted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /messages/contacts:
     get:
       tags: [Messages]
@@ -1831,7 +1995,7 @@ paths:
     get:
       tags: [Messages]
       summary: Download an attachment
-      description: "✅ **Implemented**. The uploader, the sender/recipient of a message that carries it, or ADMIN. Send the Bearer token (fetch the file as a blob; a plain link will not carry it)."
+      description: "✅ **Implemented**. The uploader, the sender/recipient of a message that carries it, anyone who can see the report or activity it belongs to, or ADMIN. Send the Bearer token (fetch the file as a blob; a plain link will not carry it)."
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -2278,6 +2442,34 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
+    TaskStatus:
+      type: string
+      enum: [TODO, IN_PROGRESS, DONE]
+    Task:
+      type: object
+      properties:
+        id: { type: integer }
+        assignmentId: { type: integer }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        dueDate: { type: string, format: date-time, nullable: true }
+        status: { $ref: '#/components/schemas/TaskStatus' }
+        studentNote: { type: string, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+        createdById: { type: integer }
+        createdBy: { $ref: '#/components/schemas/Person' }
+        createdAt: { type: string, format: date-time }
+    Activity:
+      type: object
+      properties:
+        id: { type: integer }
+        assignmentId: { type: integer }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        date: { type: string, format: date-time }
+        image: { allOf: [{ $ref: '#/components/schemas/Attachment' }], nullable: true }
+        submittedBy: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        createdAt: { type: string, format: date-time }
     Note:
       type: object
       properties:

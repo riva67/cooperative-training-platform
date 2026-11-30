@@ -141,6 +141,23 @@ export const api = {
   // notes the academic supervisor wrote about the training (newest first)
   notes: (assignmentId) => request('GET', `/assignments/${assignmentId}/notes`),
 
+  // tasks given by the training provider / academic supervisor
+  tasks: (assignmentId) => request('GET', `/tasks?assignmentId=${assignmentId}`),
+  setTaskStatus: (id, status, studentNote) =>
+    request('PATCH', `/tasks/${id}/status`, { body: { status, ...(studentNote && { studentNote }) } }),
+
+  // documented activities (with an optional PNG / JPG photo uploaded first via uploadAttachment)
+  activities: (assignmentId) => request('GET', `/activities?assignmentId=${assignmentId}`),
+  addActivity: (data) => request('POST', '/activities', { body: data }),
+  deleteActivity: (id) => request('DELETE', `/activities/${id}`),
+
+  // an image needs the login token, so it is fetched and shown through a temporary blob: URL
+  attachmentObjectUrl: async (id) => {
+    const res = await fetch(`${API_URL}/attachments/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new ApiError(res.status, 'تعذر تحميل الصورة');
+    return URL.createObjectURL(await res.blob());
+  },
+
   // profile
   me: () => request('GET', '/auth/me'),
   updateProfile: (data) => request('PATCH', '/auth/profile', { body: data }),

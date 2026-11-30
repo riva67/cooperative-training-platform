@@ -1,5 +1,4 @@
 // All communication with the backend lives in this file.
-// Same functions / arguments / responses as src/mockApi.js (which was used before connecting).
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 export const MAIN_PORTAL_URL = import.meta.env.VITE_MAIN_PORTAL_URL || 'http://localhost:5174';
 
@@ -84,6 +83,15 @@ export const api = {
   reviewReport: (reportId, status) => request('PATCH', `/reports/${reportId}/status`, { status }),
 
   notes: (assignmentId) => get(`/assignments/${assignmentId}/notes`),
+  // tasks given by the training provider + activities the trainee documents
+  tasks: (assignmentId) => get(`/tasks?assignmentId=${assignmentId}`),
+  activities: (assignmentId) => get(`/activities?assignmentId=${assignmentId}`),
+  // a photo needs the login token, so it is fetched and shown through a temporary blob: URL
+  attachmentObjectUrl: async (id) => {
+    const res = await fetch(`${API_URL}/attachments/${id}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new ApiError(res.status, 'تعذر تحميل الصورة');
+    return URL.createObjectURL(await res.blob());
+  },
   addNote: (assignmentId, note) => request('POST', '/notes', { assignmentId, note }),
 
   visits: () => get('/visits?limit=100'),

@@ -4,12 +4,14 @@ import Login from './Login';
 import MessagesTab from './components/MessagesTab';
 import NotesTab from './components/NotesTab';
 import ProfileTab from './components/ProfileTab';
+import TasksTab from './components/TasksTab';
+import ActivitiesTab from './components/ActivitiesTab';
 import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession } from './api';
 import { notificationText, tabForNotification } from './notificationText';
 import { 
   Clock, CheckCircle2, FileText, Building2, Calendar, 
-  AlertCircle, Upload, Image as ImageIcon, Plus,
-  LogIn, LogOut, CheckSquare, Send, X, AlertTriangle, FileCheck, Eye,
+  AlertCircle, Image as ImageIcon,
+  LogIn, LogOut, Send, X, AlertTriangle, FileCheck, Eye,
   Briefcase, Printer
 } from 'lucide-react';
 
@@ -125,6 +127,16 @@ function Portal({ user, onLogout, onNameChange }) {
     setNotifications(data.items);
     setUnreadCount(data.unreadCount);
   }, []);
+  const [tasks, setTasks] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const refreshTasks = useCallback(async (assignmentId) => {
+    const { items } = await api.tasks(assignmentId);
+    setTasks(items);
+  }, []);
+  const refreshActivities = useCallback(async (assignmentId) => {
+    const { items } = await api.activities(assignmentId);
+    setActivities(items);
+  }, []);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const refreshUnreadMessages = useCallback(async () => {
     const { count } = await api.unreadMessages();
@@ -149,13 +161,15 @@ function Portal({ user, onLogout, onNameChange }) {
         refreshApplications(),
         refreshUnreadMessages(),
         current ? refreshAttendance(current.id) : Promise.resolve(),
+        current ? refreshTasks(current.id) : Promise.resolve(),
+        current ? refreshActivities(current.id) : Promise.resolve(),
       ]);
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [refreshReports, refreshNotifications, refreshApplications, refreshUnreadMessages, refreshAttendance]);
+  }, [refreshReports, refreshNotifications, refreshApplications, refreshUnreadMessages, refreshAttendance, refreshTasks, refreshActivities]);
 
   useEffect(() => {
     loadAll();
@@ -202,46 +216,6 @@ function Portal({ user, onLogout, onNameChange }) {
     let attachmentId;
     if (file) attachmentId = (await api.uploadAttachment(file)).id;
     await api.sendMessage({ recipientId, subject, body, ...(attachmentId && { attachmentId }) });
-  };
-
-  // --- 1. حالة توثيق الأنشطة والصور الفعلية (محلية فقط - لا يوجد endpoint لها في الـ backend بعد) ---
-  const [activities, setActivities] = useState([
-    {
-      id: 1,
-      title: 'إعداد وتجهيز الخوادم ورَبْط الشبكة الداخلية',
-      date: '2026-10-08',
-      category: 'شبكات وبنية تحتية',
-      imageUrl: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop&q=60',
-      description: 'تم ربط السيرفرات وإعداد العناوين وتجربة الاتصال بنجاح مع الفريق.'
-    }
-  ]);
-  const [newTitle, setNewTitle] = useState('');
-  const [newDesc, setNewDesc] = useState('');
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [zoomedImage, setZoomedImage] = useState(null);
-
-  const handleImageChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setSelectedImage(URL.createObjectURL(file));
-    }
-  };
-
-  const handleAddActivity = (e) => {
-    e.preventDefault();
-    if (!newTitle) return;
-    const newAct = {
-      id: Date.now(),
-      title: newTitle,
-      date: new Date().toISOString().split('T')[0],
-      category: 'توثيق ميداني',
-      imageUrl: selectedImage || 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=600&auto=format&fit=crop&q=60',
-      description: newDesc || 'تم إنجاز هذا النشاط وتوثيقه بنجاح.'
-    };
-    setActivities([newAct, ...activities]);
-    setNewTitle('');
-    setNewDesc('');
-    setSelectedImage(null);
   };
 
   // --- 2. سجل الحضور والغياب والانصراف (من الـ backend) ---
@@ -556,35 +530,6 @@ function Portal({ user, onLogout, onNameChange }) {
     }
   };
 
-  // --- 4. حالة المهام ومعاينتها (بيانات تجريبية - لا يوجد endpoint للمهام في الـ backend بعد) ---
-  const [tasks] = useState([
-    {
-      id: 1,
-      title: 'مراجعة كود واجهات المستخدم RTL',
-      date: '2026-10-09',
-      status: 'مكتملة ✅',
-      supervisor: 'أ. أسامة القحطاني',
-      description: 'التأكد من دعم اللغة العربية بالكامل والتجاوب مع جميع الشاشات والهواتف الذكية وتعديل تنسيقات CSS.'
-    },
-    {
-      id: 2,
-      title: 'اختبار ربط قاعدة البيانات وقواعد SQL',
-      date: '2026-10-11',
-      status: 'قيد التنفيذ ⏳',
-      supervisor: 'أ. أسامة القحطاني',
-      description: 'تنفيذ الاستعلامات وحساب المتوسطات والنسب للإحصائيات والتأكد من سرعة استجابة قاعدة البيانات.'
-    },
-    {
-      id: 3,
-      title: 'إعداد العرض التقديمي للتقرير النهائي',
-      date: '2026-10-06',
-      status: 'مكتملة ✅',
-      supervisor: 'د. عبدالمجيد الغامدي',
-      description: 'تجهيز الشرائح وشرح المخرجات والنتائج الإحصائية لعرضها في المناقشة الميدانية والأكاديمية.'
-    }
-  ]);
-  const [selectedTask, setSelectedTask] = useState(null);
-
   // --- 5. فرص التدريب وطلباتي ---
   const appliedIds = new Set(applications.map((a) => a.opportunityId));
 
@@ -682,6 +627,13 @@ function Portal({ user, onLogout, onNameChange }) {
           tab: 'reports',
         });
       }
+    }
+    const openTasks = tasks.filter((x) => x.status !== 'DONE');
+    const overdue = openTasks.filter((x) => x.dueDate && x.dueDate.slice(0, 10) < todayStr);
+    if (overdue.length) {
+      alerts.push({ tone: 'warn', title: 'مهام متأخرة', text: overdue.map((x) => x.title).join('، '), tab: 'tasks' });
+    } else if (openTasks.length) {
+      alerts.push({ tone: 'info', title: 'مهام مفتوحة', text: `لديك ${openTasks.length} مهمة لم تكتمل بعد.`, tab: 'tasks' });
     }
     if (unreadMessages > 0) {
       alerts.push({ tone: 'info', title: 'رسائل جديدة', text: `لديك ${unreadMessages} رسالة غير مقروءة من المشرف.`, tab: 'messages' });
@@ -935,108 +887,7 @@ function Portal({ user, onLogout, onNameChange }) {
 
         {/* 2. توثيق الأنشطة */}
         {activeTab === 'activities' && (
-          <div className="space-y-8">
-            <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <Plus size={20} className="text-emerald-600" />
-                إضافة نشاط / مهمة موثقة بصلب العمل
-              </h2>
-              <form onSubmit={handleAddActivity} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">عنوان النشاط / المهمة</label>
-                    <input 
-                      type="text" 
-                      placeholder="مثال: إعداد السيرفر أو برمجة واجهة"
-                      value={newTitle}
-                      onChange={(e) => setNewTitle(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">إرفاق صورة إثبات النشاط من جهازك</label>
-                    <label className="flex items-center justify-between px-4 py-2.5 border border-dashed border-slate-300 rounded-xl bg-slate-50 cursor-pointer hover:bg-slate-100 transition">
-                      <div className="flex items-center gap-2 text-slate-600 text-xs">
-                        <Upload size={18} className="text-emerald-600" />
-                        <span>{selectedImage ? 'تم اختيار الصورة ✅' : 'اضغط لاختيار صورة من جهازك'}</span>
-                      </div>
-                      <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
-                    </label>
-                  </div>
-                </div>
-
-                {selectedImage && (
-                  <div className="mt-2">
-                    <p className="text-xs text-slate-500 mb-1">معاينة الصورة المرفقة:</p>
-                    <img src={selectedImage} alt="Preview" className="h-32 rounded-xl object-cover border border-slate-200" />
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">شرح مختصر للنشاط</label>
-                  <textarea 
-                    rows="2"
-                    placeholder="اكتب توضيحاً سريعاً عما قمت به..."
-                    value={newDesc}
-                    onChange={(e) => setNewDesc(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500"
-                  ></textarea>
-                </div>
-
-                <button 
-                  type="submit"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-6 py-2.5 rounded-xl text-sm transition shadow-lg shadow-emerald-500/20"
-                >
-                  حفظ وتوثيق النشاط
-                </button>
-              </form>
-            </div>
-
-            <div>
-              <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-                <ImageIcon size={20} className="text-emerald-600" />
-                معرض الأنشطة والإثباتات المصورة ({activities.length})
-              </h2>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {activities.map((act) => (
-                  <div key={act.id} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition">
-                    <div className="cursor-pointer overflow-hidden relative group" onClick={() => setZoomedImage(act.imageUrl)}>
-                      <img src={act.imageUrl} alt={act.title} className="w-full h-48 object-cover group-hover:scale-105 transition duration-300" />
-                      <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-xs font-semibold gap-1">
-                        <ImageIcon size={16} /> تكبير المعاينة
-                      </div>
-                    </div>
-                    <div className="p-5">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">{act.category}</span>
-                        <span className="text-xs text-slate-400">{act.date}</span>
-                      </div>
-                      <h3 className="font-bold text-slate-800 text-base mb-2">{act.title}</h3>
-                      <p className="text-slate-500 text-xs leading-relaxed">{act.description}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {zoomedImage && (
-              <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setZoomedImage(null)}>
-                <div className="relative max-w-4xl max-h-[90vh] bg-white p-3 rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-                  <img src={zoomedImage} alt="Zoomed" className="max-w-full max-h-[80vh] rounded-xl object-contain mx-auto" />
-                  <div className="flex justify-between items-center mt-3 px-2">
-                    <span className="text-xs text-slate-500">معاينة الإثبات الميداني</span>
-                    <button 
-                      className="bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold px-4 py-2 rounded-xl transition flex items-center gap-1"
-                      onClick={() => setZoomedImage(null)}
-                    >
-                      <X size={16} /> إغلاق
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <ActivitiesTab assignment={assignment} activities={activities} onChange={() => refreshActivities(assignment.id)} />
         )}
 
         {/* 3. الحضور والانصراف المطور مع حالة الغياب */}
@@ -1456,95 +1307,8 @@ function Portal({ user, onLogout, onNameChange }) {
           </div>
         )}
 
-        {/* 5. الجدول والمهام */}
         {activeTab === 'tasks' && (
-          <div className="space-y-8">
-            <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm flex justify-between items-center">
-              <div>
-                <h2 className="text-lg font-bold text-slate-800">قائمة المهام التدريبية الموكلة</h2>
-                <p className="text-xs text-slate-500 mt-1">اضغطي على أي بطاقة لعرض كامل تفاصيل المهمة الموكلة.</p>
-              </div>
-              <span className="bg-emerald-50 text-emerald-600 px-4 py-2 rounded-xl text-xs font-bold">
-                إجمالي المهام: {tasks.length}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {tasks.map((task) => (
-                <div 
-                  key={task.id} 
-                  onClick={() => setSelectedTask(task)}
-                  className="bg-white p-5 rounded-2xl border border-slate-100 hover:border-emerald-300 shadow-sm hover:shadow-md transition cursor-pointer flex flex-col justify-between group"
-                >
-                  <div>
-                    <div className="flex justify-between items-start mb-3">
-                      <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold ${
-                        task.status.includes('مكتملة') ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
-                      }`}>
-                        {task.status}
-                      </span>
-                      <span className="text-xs text-slate-400">{task.date}</span>
-                    </div>
-                    <h3 className="font-bold text-slate-800 text-sm mb-2 group-hover:text-emerald-600 transition">{task.title}</h3>
-                    <p className="text-slate-500 text-xs line-clamp-2">{task.description}</p>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-50 text-xs text-slate-400 flex justify-between items-center">
-                    <span>المشرف: {task.supervisor}</span>
-                    <span className="text-emerald-600 text-[11px] font-semibold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-                      <Eye size={12} /> فتح التفاصيل
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {selectedTask && (
-              <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedTask(null)}>
-                <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-100 space-y-4" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                    <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
-                      <CheckSquare className="text-emerald-600" size={20} />
-                      تفاصيل المهمة الموكلة
-                    </h3>
-                    <button onClick={() => setSelectedTask(null)} className="text-slate-400 hover:text-slate-600 p-1">
-                      <X size={20} />
-                    </button>
-                  </div>
-
-                  <div className="space-y-3 text-xs text-slate-600">
-                    <h4 className="text-sm font-bold text-slate-800">{selectedTask.title}</h4>
-                    
-                    <div className="grid grid-cols-2 gap-2 bg-slate-50 p-3 rounded-xl">
-                      <div><span className="text-slate-400 block mb-0.5">تاريخ التسليم:</span><strong>{selectedTask.date}</strong></div>
-                      <div><span className="text-slate-400 block mb-0.5">الحالة:</span><strong className="text-emerald-600">{selectedTask.status}</strong></div>
-                    </div>
-
-                    <div>
-                      <span className="font-bold text-slate-700 block mb-1">وصف المهمة والمتطلبات:</span>
-                      <p className="bg-slate-50 p-3.5 rounded-xl leading-relaxed text-slate-700">
-                        {selectedTask.description}
-                      </p>
-                    </div>
-
-                    <div>
-                      <span className="text-slate-400 block mb-0.5">المشرف المسؤول:</span>
-                      <span className="font-semibold text-slate-800">{selectedTask.supervisor}</span>
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button 
-                      onClick={() => setSelectedTask(null)}
-                      className="bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-5 py-2 rounded-xl transition"
-                    >
-                      إغلاق
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-          </div>
+          <TasksTab tasks={tasks} hasAssignment={Boolean(assignment)} onChange={() => refreshTasks(assignment.id)} />
         )}
 
         {/* 6. فرص التدريب وطلباتي */}

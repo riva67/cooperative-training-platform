@@ -104,6 +104,8 @@ model User {
   sentMessages       Message[]           @relation("SentMessages")
   receivedMessages   Message[]           @relation("ReceivedMessages")
   attachments        Attachment[]
+  tasksCreated       Task[]              @relation("TasksCreated")
+  activities         Activity[]          @relation("ActivitiesSubmitted")
 }
 
 model Student {
@@ -221,6 +223,8 @@ model TrainingAssignment {
   notes      SupervisorNote[]
   evaluation Evaluation?
   finalGrade FinalGrade?
+  tasks      Task[]
+  activities Activity[]
 
   @@index([studentId, status])
   @@index([academicSupervisorId])
@@ -365,9 +369,10 @@ model Attachment {
   uploadedById Int
   createdAt    DateTime @default(now())
 
-  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+  uploadedBy User       @relation(fields: [uploadedById], references: [id])
   messages   Message[]
   reports    Report[]
+  activities Activity[]
 }
 
 model Message {
@@ -386,4 +391,49 @@ model Message {
 
   @@index([senderId, recipientId, createdAt])
   @@index([recipientId, readAt])
+}
+
+// ───────────── Training tasks and documented activities ─────────────
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+// A task the training provider (or the academic supervisor) gives the trainee
+model Task {
+  id           Int        @id @default(autoincrement())
+  assignmentId Int
+  title        String
+  description  String?
+  dueDate      DateTime?  @db.Date
+  status       TaskStatus @default(TODO)
+  studentNote  String? // the trainee's comment when updating the status
+  completedAt  DateTime?
+  createdById  Int
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  assignment TrainingAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  createdBy  User               @relation("TasksCreated", fields: [createdById], references: [id])
+
+  @@index([assignmentId, status])
+}
+
+// Work the trainee documents with a photo (توثيق الأنشطة)
+model Activity {
+  id            Int      @id @default(autoincrement())
+  assignmentId  Int
+  title         String
+  description   String?
+  date          DateTime @db.Date
+  imageId       Int?
+  submittedById Int
+  createdAt     DateTime @default(now())
+
+  assignment  TrainingAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  image       Attachment?        @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  submittedBy User               @relation("ActivitiesSubmitted", fields: [submittedById], references: [id])
+
+  @@index([assignmentId, date])
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import Visits from './visits';
 import EvaluationSection from './EvaluationSection';
+import TraineeWork from './TraineeWork';
 import coverImg from './assets/COVER.jpeg';
 import {
   api, errorAr, getToken, getSavedUser, saveSession, clearSession, consumeHashSession, MAIN_PORTAL_URL,
@@ -12,6 +13,7 @@ const TABS = [
   { key: 'home', label: 'الرئيسية' },
   { key: 'opportunities', label: 'فرص التدريب', desc: 'أدر الفرص التي قدّمتها جهتك وتابع حالة التقديم عليها.' },
   { key: 'capacity', label: 'المقاعد التدريبية', desc: 'تابع المقاعد المتاحة والشاغرة في جهتك.' },
+  { key: 'work', label: 'مهام المتدربين', desc: 'أسند المهام للمتدربين وتابع إنجازها والأنشطة التي يوثقونها.' },
   { key: 'evaluation', label: 'تقييم المتدرب', desc: 'عبّئ نموذج تقييم المتدرب من جهة التدريب.' },
   { key: 'visits', label: 'زيارات المشرف', desc: 'رد على طلبات الزيارات الميدانية من المشرف الأكاديمي.' },
   { key: 'reports', label: 'التقارير', desc: 'أرسل تقارير الزيارات وإنذارات الغياب، وراجع تقارير المتدربين.' },
@@ -637,6 +639,12 @@ export default function App() {
                 </div>
               );
             })}
+          </section>
+        )}
+
+        {activeTab === 'work' && (
+          <section className="section">
+            <TraineeWork trainees={trainees} />
           </section>
         )}
 
