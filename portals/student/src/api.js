@@ -1,6 +1,8 @@
 // All communication with the backend lives in this file.
 // The backend address comes from VITE_API_URL (see .env.example); default is the local backend.
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+// Main portal (home page + login for every role). "تسجيل خروج" sends the user back there.
+export const MAIN_PORTAL_URL = import.meta.env.VITE_MAIN_PORTAL_URL || 'http://localhost:5174';
 
 const TOKEN_KEY = 'coop_token';
 const USER_KEY = 'coop_user';

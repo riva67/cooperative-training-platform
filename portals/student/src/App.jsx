@@ -6,7 +6,7 @@ import NotesTab from './components/NotesTab';
 import ProfileTab from './components/ProfileTab';
 import TasksTab from './components/TasksTab';
 import ActivitiesTab from './components/ActivitiesTab';
-import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession } from './api';
+import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession, MAIN_PORTAL_URL } from './api';
 import { notificationText, tabForNotification } from './notificationText';
 import { 
   Clock, CheckCircle2, FileText, Building2, Calendar, 
@@ -80,9 +80,10 @@ export default function App() {
     return () => window.removeEventListener('auth-expired', onExpired);
   }, []);
 
+  // like the other portals: sign out, then go back to the main portal
   const handleLogout = () => {
     clearSession();
-    setUser(null);
+    window.location.href = MAIN_PORTAL_URL;
   };
 
   // the name was changed on the profile page
