@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
+import './theme.css';
 import Visits from './visits';
 import EvaluationSection from './EvaluationSection';
 import TraineeWork from './TraineeWork';

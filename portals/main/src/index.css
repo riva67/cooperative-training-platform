@@ -1,1 +1,20 @@
 @import "tailwindcss";
+
+@theme {
+  /* unified platform font and green (same values as theme.css in the admin / provider portals) */
+  --font-sans: "IBM Plex Sans Arabic", Tahoma, sans-serif;
+  --color-emerald-50: #edf8f2;
+  --color-emerald-100: #d6f0e2;
+  --color-emerald-200: #ade0c4;
+  --color-emerald-300: #7dcca3;
+  --color-emerald-400: #44b37c;
+  --color-emerald-500: #1f9e63;
+  --color-emerald-600: #13804f;
+  --color-emerald-700: #0f6c43;
+  --color-emerald-800: #0d5838;
+  --color-emerald-900: #0b4430;
+  --color-emerald-950: #062d1f;
+}
+
+body { -webkit-font-smoothing: antialiased; }
+::selection { background: #d6f0e2; }
