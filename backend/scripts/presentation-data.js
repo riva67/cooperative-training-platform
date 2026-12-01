@@ -207,6 +207,21 @@ async function create() {
       employedAfterTraining: true, employerName: org.ruaa.name, employmentRecordedAt: addDays(opp.mobile.endDate, 40),
     },
   });
+  // her attendance during last semester (every working day, one excused absence)
+  let n = 0;
+  for (let d = opp.mobile.startDate; d <= opp.mobile.endDate; d = addDays(d, 1)) {
+    if (!isWorkDay(d)) continue;
+    n += 1;
+    await prisma.attendance.create({
+      data: n === 23
+        ? { assignmentId: done.id, date: d, status: 'EXCUSED' }
+        : {
+          assignmentId: done.id, date: d, status: 'PRESENT',
+          checkIn: at(d, 7, [50, 55, 58, 53, 57][n % 5]), checkOut: at(d, 15, [3, 6, 1, 9, 4][n % 5]),
+          checkInDistance: [14, 28, 9, 37, 22, 45][n % 6], checkOutDistance: [19, 33, 11, 26, 40][n % 5],
+        },
+    });
+  }
   await prisma.report.create({
     data: {
       assignmentId: done.id, type: 'FINAL', title: 'التقرير النهائي للتدريب التعاوني', status: 'APPROVED',

@@ -6,7 +6,7 @@ const asyncHandler = require('../../utils/asyncHandler');
 const { validate } = require('../../middleware/validate');
 const { authenticate } = require('../../middleware/auth');
 const { requireRole } = require('../../middleware/roles');
-const { assignmentAccessWhere, getAccessibleAssignment } = require('../../utils/access');
+const { assignmentAccessWhere, getAccessibleAssignment, assertTrainingOpen } = require('../../utils/access');
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
 
@@ -110,6 +110,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const task = await loadTask(Number(req.params.id));
     if (req.user.role !== 'ADMIN' && task.createdById !== req.user.id) throw new HttpError(403, 'Only the author can edit this task');
+    assertTrainingOpen(req.user, await prisma.trainingAssignment.findUnique({ where: { id: task.assignmentId } }));
     const { dueDate, ...rest } = req.body;
     const updated = await prisma.task.update({
       where: { id: task.id },
@@ -130,7 +131,7 @@ router.patch(
   asyncHandler(async (req, res) => {
     const task = await loadTask(Number(req.params.id));
     const assignment = await getAccessibleAssignment(req.user, task.assignmentId, { roles: ['STUDENT'] });
-    if (assignment.status === 'CANCELLED') throw new HttpError(400, 'This assignment was cancelled');
+    assertTrainingOpen(req.user, assignment);
 
     const { status, studentNote } = req.body;
     const updated = await prisma.task.update({
@@ -159,6 +160,7 @@ router.delete(
   asyncHandler(async (req, res) => {
     const task = await loadTask(Number(req.params.id));
     if (req.user.role !== 'ADMIN' && task.createdById !== req.user.id) throw new HttpError(403, 'Only the author can delete this task');
+    assertTrainingOpen(req.user, await prisma.trainingAssignment.findUnique({ where: { id: task.assignmentId } }));
     await prisma.task.delete({ where: { id: task.id } });
     await logAction(req.user.id, 'TASK_DELETED', 'Task', task.id);
     res.status(204).end();

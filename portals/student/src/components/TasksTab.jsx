@@ -14,7 +14,7 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const isOverdue = (t) => t.status !== 'DONE' && t.dueDate && t.dueDate.slice(0, 10) < today();
 
 // Tasks the training provider / academic supervisor gave the trainee; the trainee updates their progress
-export default function TasksTab({ tasks, hasAssignment, onChange }) {
+export default function TasksTab({ tasks, hasAssignment, readOnly = false, onChange }) {
   const [selected, setSelected] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -153,11 +153,15 @@ export default function TasksTab({ tasks, hasAssignment, onChange }) {
                 rows="2"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
+                disabled={readOnly}
                 placeholder="مثال: أنجزت المطلوب ورفعت الملف في التقرير الأسبوعي"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
               />
             </div>
 
+            {readOnly ? (
+              <p className="text-xs text-slate-500 text-left">انتهى التدريب — المهام للاطلاع فقط.</p>
+            ) : (
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               {selected.status === 'TODO' && (
                 <button
@@ -195,6 +199,7 @@ export default function TasksTab({ tasks, hasAssignment, onChange }) {
                 </button>
               )}
             </div>
+            )}
           </div>
         </div>
       )}

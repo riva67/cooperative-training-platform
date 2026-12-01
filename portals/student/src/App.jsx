@@ -282,6 +282,9 @@ function Portal({ user, onLogout, onNameChange }) {
     return [...rows, ...absentRows].sort((a, b) => b.date.localeCompare(a.date));
   }, [attendanceItems, assignment, requests, todayStr]);
 
+  // archive mode: the training ended; the account stays for the grade, letter and employment, read only
+  const archived = assignment?.status === 'COMPLETED';
+
   const todayRecord = attendanceItems.find((r) => r.date.slice(0, 10) === todayStr) || null;
   const todayCheckedIn = Boolean(todayRecord?.checkIn && !todayRecord?.checkOut);
   const todayDone = Boolean(todayRecord?.checkIn && todayRecord?.checkOut);
@@ -714,6 +717,18 @@ function Portal({ user, onLogout, onNameChange }) {
 
         <div className="px-8 pb-12">
 
+        {/* وضع الأرشيف: انتهى التدريب، والحساب للاطلاع فقط */}
+        {archived && (
+          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-l from-emerald-50 to-white p-5 shadow-sm">
+            <span className="text-2xl">🗄️</span>
+            <div className="text-sm leading-7 text-emerald-900">
+              <strong className="block text-base">حسابك في وضع الأرشيف — انتهى تدريبك</strong>
+              تستطيع الاطلاع على درجتك النهائية وتقييم جهة التدريب وخطاب التدريب وكل سجلاتك، وتسجيل حالة توظيفك بعد التدريب.
+              لا يمكن تسجيل حضور أو إضافة تقارير أو أنشطة أو تحديث المهام.
+            </div>
+          </div>
+        )}
+
         {/* 1. الرئيسية (Dashboard) */}
         {activeTab === 'dashboard' && (
           <div className="space-y-8">
@@ -925,7 +940,11 @@ function Portal({ user, onLogout, onNameChange }) {
               </div>
 
               <div className="flex items-center gap-3">
-                {todayDone ? (
+                {archived ? (
+                  <span className="text-sm text-slate-600 bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl font-medium">
+                    انتهى التدريب — السجل للاطلاع فقط 🗄️
+                  </span>
+                ) : todayDone ? (
                   <span className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 px-4 py-3 rounded-xl font-medium">
                     تم تسجيل حضورك وانصرافك لهذا اليوم ✅
                   </span>
@@ -1116,7 +1135,7 @@ function Portal({ user, onLogout, onNameChange }) {
         {/* 4. التقارير الأسبوعية */}
         {activeTab === 'reports' && (
           <div className="space-y-8">
-            <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+            <div className={`bg-white p-6 rounded-2xl border border-slate-100 shadow-sm ${archived ? 'hidden' : ''}`}>
               <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
                 <Send size={20} className="text-emerald-600" />
                 تقديم تقرير
@@ -1289,7 +1308,7 @@ function Portal({ user, onLogout, onNameChange }) {
                   </div>
 
                   <div className="pt-2 flex justify-end gap-2">
-                    {selectedReport.rawStatus !== 'APPROVED' && (
+                    {selectedReport.rawStatus !== 'APPROVED' && !archived && (
                       <button
                         onClick={handleResubmit}
                         disabled={busy || !editContent.trim() || editContent.trim() === (selectedReport.content || '').trim()}
@@ -1313,7 +1332,7 @@ function Portal({ user, onLogout, onNameChange }) {
         )}
 
         {activeTab === 'tasks' && (
-          <TasksTab tasks={tasks} hasAssignment={Boolean(assignment)} onChange={() => refreshTasks(assignment.id)} />
+          <TasksTab tasks={tasks} hasAssignment={Boolean(assignment)} readOnly={archived} onChange={() => refreshTasks(assignment.id)} />
         )}
 
         {/* 6. فرص التدريب وطلباتي */}
