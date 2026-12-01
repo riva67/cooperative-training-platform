@@ -113,6 +113,11 @@ body { background: var(--page); color: var(--text); font-family: 'IBM Plex Sans 
 .custom-table th:first-child { border-radius: 0 12px 12px 0; }
 .custom-table th:last-child { border-radius: 12px 0 0 12px; }
 .custom-table td { padding: 13px 12px; border-bottom-color: #edf3ef; }
+/* long text (task titles, notes) wraps inside its cell instead of widening the table */
+.custom-table { display: table; }
+.custom-table td { white-space: normal; line-height: 1.7; vertical-align: middle; }
+.custom-table td:first-child { min-width: 200px; }
+.content-box:has(> .custom-table), .content-box > div:has(> .custom-table) { overflow-x: auto; }
 .custom-table tbody tr { transition: background .15s ease; }
 .custom-table tbody tr:hover { background: #f7fbf9; }
 
