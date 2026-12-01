@@ -52,4 +52,18 @@ async function getAccessibleAssignment(user, rawId, { include, roles } = {}) {
     : new HttpError(404, 'Assignment not found');
 }
 
-module.exports = { assignmentAccessWhere, getAccessibleAssignment };
+/**
+ * Archive mode: once a training is COMPLETED it is read only. The trainee keeps the account to see the
+ * final grade, the evaluation and the training letter, and to record post-training employment
+ * (an impact indicator), but reports, activities and tasks can no longer be added or changed.
+ * A CANCELLED training is frozen too. The administrator is not restricted.
+ */
+function assertTrainingOpen(user, assignment) {
+  if (user.role === 'ADMIN') return;
+  if (assignment.status === 'CANCELLED') throw new HttpError(400, 'This assignment was cancelled');
+  if (assignment.status === 'COMPLETED') {
+    throw new HttpError(400, 'This training has ended. Its records are archived (read only)', undefined, { code: 'ARCHIVED' });
+  }
+}
+
+module.exports = { assignmentAccessWhere, getAccessibleAssignment, assertTrainingOpen };

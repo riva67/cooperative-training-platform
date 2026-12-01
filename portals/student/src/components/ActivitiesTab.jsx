@@ -110,7 +110,7 @@ export default function ActivitiesTab({ assignment, activities, onChange }) {
     );
   }
 
-  const canAdd = assignment.status !== 'CANCELLED';
+  const canAdd = assignment.status === 'ACTIVE'; // archive mode after the training ends
   const inputCls = 'w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500';
 
   return (
@@ -195,9 +195,11 @@ export default function ActivitiesTab({ assignment, activities, onChange }) {
               <div className="p-5">
                 <div className="flex justify-between items-start mb-2">
                   <span className="text-xs text-slate-400">{act.date.slice(0, 10)}</span>
-                  <button onClick={() => handleDelete(act)} className="text-slate-300 hover:text-rose-500 transition" title="حذف">
-                    <Trash2 size={16} />
-                  </button>
+                  {canAdd && (
+                    <button onClick={() => handleDelete(act)} className="text-slate-300 hover:text-rose-500 transition" title="حذف">
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
                 <h3 className="font-bold text-slate-800 text-base mb-2">{act.title}</h3>
                 {act.description && <p className="text-slate-500 text-xs leading-relaxed whitespace-pre-line">{act.description}</p>}

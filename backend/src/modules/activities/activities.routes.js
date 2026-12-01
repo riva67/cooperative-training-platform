@@ -6,7 +6,7 @@ const asyncHandler = require('../../utils/asyncHandler');
 const { validate } = require('../../middleware/validate');
 const { authenticate } = require('../../middleware/auth');
 const { requireRole } = require('../../middleware/roles');
-const { assignmentAccessWhere, getAccessibleAssignment } = require('../../utils/access');
+const { assignmentAccessWhere, getAccessibleAssignment, assertTrainingOpen } = require('../../utils/access');
 const { logAction } = require('../../utils/audit');
 const { todayDate } = require('../../utils/dates');
 
@@ -45,7 +45,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const { assignmentId, title, description, date, imageId } = req.body;
     const assignment = await getAccessibleAssignment(req.user, assignmentId, { roles: ['STUDENT'] });
-    if (assignment.status === 'CANCELLED') throw new HttpError(400, 'This assignment was cancelled');
+    assertTrainingOpen(req.user, assignment);
 
     const day = date ? new Date(`${date}T00:00:00.000Z`) : todayDate();
     if (day > todayDate()) throw new HttpError(400, 'The activity date cannot be in the future');
@@ -92,7 +92,7 @@ router.delete(
     if (req.user.role !== 'ADMIN' && activity.submittedById !== req.user.id) {
       throw new HttpError(403, 'Only the trainee who added this activity can delete it');
     }
-    await getAccessibleAssignment(req.user, activity.assignmentId);
+    assertTrainingOpen(req.user, await getAccessibleAssignment(req.user, activity.assignmentId));
     await prisma.activity.delete({ where: { id: activity.id } });
     await logAction(req.user.id, 'ACTIVITY_DELETED', 'Activity', activity.id);
     res.status(204).end();

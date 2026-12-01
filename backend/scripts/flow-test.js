@@ -209,6 +209,18 @@ async function main() {
     r = await api('GET', `/assignments/${assignmentId}`, { token: t.student });
     check('assignment is now COMPLETED', r.status === 200 && r.data.status === 'COMPLETED', show(r));
 
+    console.log('Archive mode (training completed: read only, the account stays)');
+    r = await api('POST', '/reports', { token: t.student, body: { assignmentId, type: 'WEEKLY', weekNumber: 2, title: 'Late', content: 'x' } });
+    check('no new report after the training ended (400 ARCHIVED)', r.status === 400 && r.data.code === 'ARCHIVED', show(r));
+    r = await api('POST', '/activities', { token: t.student, body: { assignmentId, title: 'Late activity' } });
+    check('no new activity after the training ended (400 ARCHIVED)', r.status === 400 && r.data.code === 'ARCHIVED', show(r));
+    r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId, ...near } });
+    check('no attendance after the training ended (400)', r.status === 400, show(r));
+    r = await api('PATCH', `/assignments/${assignmentId}/employment`, { token: t.student, body: { employed: true, employerName: 'Flow Co.' } });
+    check('the student still records post-training employment (200)', r.status === 200 && r.data.employedAfterTraining === true, show(r));
+    r = await api('GET', `/assignments/${assignmentId}/letter`, { token: t.student });
+    check('the student still opens the training letter (200)', r.status === 200, show(r));
+
     console.log('Notifications and statistics');
     r = await api('GET', '/notifications?unread=true', { token: t.student });
     check('student has unread notifications', r.status === 200 && r.data.unreadCount > 0, show(r));

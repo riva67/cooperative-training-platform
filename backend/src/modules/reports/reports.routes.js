@@ -6,7 +6,7 @@ const asyncHandler = require('../../utils/asyncHandler');
 const { validate } = require('../../middleware/validate');
 const { authenticate } = require('../../middleware/auth');
 const { requireRole } = require('../../middleware/roles');
-const { assignmentAccessWhere, getAccessibleAssignment } = require('../../utils/access');
+const { assignmentAccessWhere, getAccessibleAssignment, assertTrainingOpen } = require('../../utils/access');
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
 
@@ -84,7 +84,7 @@ router.post(
       include: { student: true, academicSupervisor: true, orgSupervisor: true },
       roles: [role],
     });
-    if (assignment.status === 'CANCELLED') throw new HttpError(400, 'This assignment was cancelled');
+    assertTrainingOpen(req.user, assignment);
 
     const report = await prisma.report.create({
       data: {
@@ -196,7 +196,7 @@ router.patch(
     const assignment = await getAccessibleAssignment(req.user, report.assignmentId, {
       include: { student: true, academicSupervisor: true, orgSupervisor: true },
     });
-    if (assignment.status === 'CANCELLED') throw new HttpError(400, 'This assignment was cancelled');
+    assertTrainingOpen(req.user, assignment);
     await checkAttachmentOwner(req.user, req.body.attachmentId);
 
     const updated = await prisma.report.update({
