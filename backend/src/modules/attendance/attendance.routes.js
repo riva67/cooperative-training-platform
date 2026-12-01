@@ -10,11 +10,42 @@ const { getAccessibleAssignment } = require('../../utils/access');
 const { todayDate, dateOnly } = require('../../utils/dates');
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
+const { distanceMeters } = require('../../utils/geo');
+
+const ATTENDANCE_AR = { PRESENT: 'حاضر', ABSENT: 'غائب', LATE: 'متأخر', EXCUSED: 'غائب بعذر' };
 
 // Leaving before this many hours produces a warning in the check-out response (set MIN_WORK_HOURS in .env).
 const MIN_WORK_HOURS = Number(process.env.MIN_WORK_HOURS) || 5;
 
-const assignmentBody = z.object({ assignmentId: z.number().int().positive() });
+// the trainee's position from the browser (required when the opportunity has a training site on the map)
+const assignmentBody = z.object({
+  assignmentId: z.number().int().positive(),
+  latitude: z.number().min(-90).max(90).optional(),
+  longitude: z.number().min(-180).max(180).optional(),
+  accuracy: z.number().min(0).optional(), // meters, as reported by the device
+});
+
+// GPS / Wi-Fi positions are approximate: up to this much of the reported accuracy is forgiven
+const MAX_ACCURACY_ALLOWANCE = 100;
+
+/**
+ * Geofence: the trainee must be within the opportunity's radius of its training site.
+ * Returns the distance in meters, or null when the provider has not set the site on the map.
+ */
+function checkLocation(opportunity, body) {
+  if (opportunity.latitude == null || opportunity.longitude == null) return null;
+  if (body.latitude == null || body.longitude == null) {
+    throw new HttpError(400, 'Your location is required to record attendance', undefined, { code: 'LOCATION_REQUIRED' });
+  }
+  const distance = distanceMeters(body.latitude, body.longitude, opportunity.latitude, opportunity.longitude);
+  const allowance = Math.min(body.accuracy || 0, MAX_ACCURACY_ALLOWANCE);
+  if (distance - allowance > opportunity.radiusMeters) {
+    throw new HttpError(403, 'You are outside the training site', undefined, {
+      code: 'OUT_OF_RANGE', distance, radius: opportunity.radiusMeters,
+    });
+  }
+  return distance;
+}
 const statusSchema = z.object({ status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED']) });
 const markSchema = z.object({
   assignmentId: z.number().int().positive(),
@@ -30,7 +61,7 @@ router.param('id', (req, res, next, value) => {
 // Loads the student's OWN assignment and checks that it is ACTIVE and that today is inside the training period.
 async function loadOwnActiveAssignment(user, assignmentId) {
   if (user.role !== 'STUDENT') throw new HttpError(403, 'Only students can record attendance');
-  const assignment = await getAccessibleAssignment(user, assignmentId, { roles: ['STUDENT'] });
+  const assignment = await getAccessibleAssignment(user, assignmentId, { roles: ['STUDENT'], include: { opportunity: true } });
   if (assignment.status !== 'ACTIVE') throw new HttpError(400, 'This assignment is not ACTIVE');
 
   const today = todayDate();
@@ -52,11 +83,12 @@ router.post(
       where: { assignmentId_date: { assignmentId: assignment.id, date: today } },
     });
     if (existing) throw new HttpError(409, 'You have already checked in today');
+    const checkInDistance = checkLocation(assignment.opportunity, req.body);
 
     let record;
     try {
       record = await prisma.attendance.create({
-        data: { assignmentId: assignment.id, date: today, checkIn: new Date(), status: 'PRESENT' },
+        data: { assignmentId: assignment.id, date: today, checkIn: new Date(), checkInDistance, status: 'PRESENT' },
       });
     } catch (err) {
       if (err.code === 'P2002') throw new HttpError(409, 'You have already checked in today'); // double-tap race
@@ -86,9 +118,10 @@ router.post(
     });
     if (!record) throw new HttpError(404, 'No check-in found for today. Check in first');
     if (record.checkOut) throw new HttpError(409, 'You have already checked out today');
+    const checkOutDistance = checkLocation(assignment.opportunity, req.body);
 
     const checkOut = new Date();
-    const updated = await prisma.attendance.update({ where: { id: record.id }, data: { checkOut } });
+    const updated = await prisma.attendance.update({ where: { id: record.id }, data: { checkOut, checkOutDistance } });
 
     // Early-leave warning (the check-out is still recorded)
     const hoursWorked = record.checkIn ? (checkOut - record.checkIn) / 36e5 : null;
@@ -121,7 +154,7 @@ router.patch(
     await logAction(req.user.id, 'ATTENDANCE_UPDATED', 'Attendance', record.id, { from: record.status, to: req.body.status });
     if (record.status !== req.body.status) {
       const day = record.date.toISOString().split('T')[0];
-      await notify(assignment.student.userId, `Your attendance on ${day} was marked ${req.body.status}`);
+      await notify(assignment.student.userId, `تم تسجيل حالتك يوم ${day}: ${ATTENDANCE_AR[req.body.status] || req.body.status}`);
     }
 
     res.json(updated);
@@ -154,7 +187,7 @@ router.post(
     });
 
     await logAction(req.user.id, 'ATTENDANCE_MARKED', 'Attendance', record.id, { date: day.toISOString().split('T')[0], status });
-    await notify(assignment.student.userId, `Your attendance on ${day.toISOString().split('T')[0]} was marked ${status}`);
+    await notify(assignment.student.userId, `تم تسجيل حالتك يوم ${day.toISOString().split('T')[0]}: ${ATTENDANCE_AR[status] || status}`);
 
     res.status(201).json(record);
   })

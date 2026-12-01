@@ -14,7 +14,8 @@
     "test:smoke": "node scripts/smoke-test.js",
     "test:flow": "node scripts/flow-test.js",
     "test:provider": "node scripts/provider-test.js",
-    "test:tasks": "node scripts/tasks-test.js"
+    "test:tasks": "node scripts/tasks-test.js",
+    "db:presentation": "node scripts/presentation-data.js"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",

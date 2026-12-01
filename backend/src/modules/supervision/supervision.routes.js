@@ -73,6 +73,29 @@ router.get(
   })
 );
 
+// GET /supervisor/my-students  -> the students the administrator assigned to this academic supervisor,
+// with their applications (empty until the administrator assigns students)
+router.get(
+  '/supervisor/my-students',
+  authenticate,
+  requireRole('ACADEMIC_SUPERVISOR'),
+  asyncHandler(async (req, res) => {
+    const items = await prisma.student.findMany({
+      where: { academicSupervisor: { userId: req.user.id } },
+      include: {
+        user: { select: userSelect },
+        applications: {
+          include: { opportunity: { include: { organization: true } } },
+          orderBy: { id: 'desc' },
+        },
+        assignments: { select: { id: true, status: true }, orderBy: { id: 'desc' } },
+      },
+      orderBy: { user: { name: 'asc' } },
+    });
+    res.json({ items });
+  })
+);
+
 // ───────── Notes ─────────
 // POST /notes
 router.post(
@@ -91,7 +114,7 @@ router.post(
     });
 
     await logAction(req.user.id, 'NOTE_CREATED', 'SupervisorNote', note.id, { assignmentId: assignment.id });
-    await notify(assignment.student.userId, 'Your academic supervisor added a note about your training');
+    await notify(assignment.student.userId, 'أضاف المشرف الأكاديمي ملاحظة على تدريبك.');
 
     res.status(201).json(note);
   })
@@ -139,7 +162,7 @@ router.post(
     });
 
     await logAction(req.user.id, 'FINAL_GRADE_SET', 'FinalGrade', created.id, { assignmentId: assignment.id, grade });
-    await notify(assignment.student.userId, `Your final training grade has been published: ${grade}/100`);
+    await notify(assignment.student.userId, `تم نشر درجتك النهائية في التدريب: ${grade}/100`);
 
     res.status(201).json(created);
   })

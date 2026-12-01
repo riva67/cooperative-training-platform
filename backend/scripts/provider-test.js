@@ -150,6 +150,14 @@ async function main() {
     r = await api('POST', '/applications', { token: t.student2, body: { opportunityId: oppId } });
     const app2Id = r.data?.id;
 
+    // the administrator assigns both students to the academic supervisor before nomination
+    const academicProfile = await prisma.academicSupervisor.findFirst({ where: { user: { email: 'academic@coop.test' } } });
+    for (const email of ['student@coop.test', student2Email]) {
+      const st = await prisma.student.findFirst({ where: { user: { email } } });
+      if (email === 'student@coop.test') created.student1SupervisorId = st.academicSupervisorId;
+      await api('PATCH', `/users/students/${st.id}/supervisor`, { token: t.admin, body: { academicSupervisorId: academicProfile.id } });
+    }
+
     r = await api('GET', `/applications?opportunityId=${oppId}`, { token: t.academic });
     check('academic supervisor sees the applications', r.status === 200 && r.data.total === 2, show(r));
     r = await api('GET', `/applications?opportunityId=${oppId}`, { token: t.provider });
@@ -185,8 +193,10 @@ async function main() {
     const warningId = r.data?.id;
     r = await api('PATCH', `/reports/${warningId}/status`, { token: t.academic, body: { status: 'APPROVED' } });
     check('absence warnings are not reviewed (400)', r.status === 400, show(r));
-    r = await api('POST', '/reports', { token: t.student, body: { assignmentId, type: 'VISIT', title: 'x', content: 'x' } });
-    check('students cannot send VISIT reports (403)', r.status === 403, show(r));
+    r = await api('POST', '/reports', { token: t.student, body: { assignmentId, type: 'ABSENCE_WARNING', title: 'x', content: 'x' } });
+    check('students cannot send provider reports (403)', r.status === 403, show(r));
+    r = await api('POST', '/reports', { token: t.provider, body: { assignmentId, type: 'VISIT', title: 'x', content: 'x' } });
+    check('the visit report type no longer exists (400)', r.status === 400, show(r));
 
     const form = new FormData();
     form.append('file', new Blob(['weekly report'], { type: 'text/plain' }), 'week1.txt');
@@ -242,6 +252,9 @@ async function main() {
     await prisma.report.deleteMany({ where: { submittedById: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: created.organizationIds.filter(Boolean) } } });
+    if ('student1SupervisorId' in created) {
+      await prisma.student.updateMany({ where: { user: { email: 'student@coop.test' } }, data: { academicSupervisorId: created.student1SupervisorId } });
+    }
     await prisma.$disconnect();
   }
 

@@ -18,7 +18,7 @@ const ATT_STATUS = {
   EXCUSED: { label: "غائب بعذر", cls: "bg-sky-50 text-sky-800" },
   ABSENT: { label: "غائب", cls: "bg-rose-50 text-rose-800" },
 };
-const REPORT_TYPE = { WEEKLY: "أسبوعي", FINAL: "نهائي", APPROVAL: "إفادة الجهة", ABSENCE_WARNING: "إنذار غياب", VISIT: "تقرير زيارة" };
+const REPORT_TYPE = { WEEKLY: "أسبوعي", FINAL: "نهائي", APPROVAL: "إفادة الجهة", ABSENCE_WARNING: "إنذار غياب" };
 const REPORT_STATUS = {
   SUBMITTED: { label: "بانتظار المراجعة", cls: "bg-amber-100 text-amber-900" },
   APPROVED: { label: "معتمد", cls: "bg-emerald-100 text-emerald-900" },
@@ -36,6 +36,7 @@ const ASSIGNMENT_STATUS = { ACTIVE: "تدريب جارٍ", COMPLETED: "مكتم�
 // backend error messages -> Arabic
 const ERRORS_AR = {
   "Only PENDING applications can be nominated": "يمكن ترشيح الطلبات التي بانتظار الترشيح فقط.",
+  "You can only nominate students assigned to you": "يمكنك ترشيح الطلاب المسندين إليك فقط.",
   "This opportunity is closed": "التقديم على هذه الفرصة مغلق.",
   "The visit time must be in the future": "يجب أن يكون موعد الزيارة في المستقبل.",
   "You have no active trainees with this organization supervisor": "ليس لديك متدربون حاليون لدى مشرف هذه الجهة.",
@@ -66,8 +67,21 @@ const ymd = (d) => (d ? String(d).slice(0, 10) : "");
 const fmtDateTime = (d) =>
   new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(d));
 
+// shown until the administrator assigns students to this supervisor
+function NoStudentsYet() {
+  return (
+    <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center">
+      <p className="text-base font-bold text-amber-900">لم يُسند إليك أي طالب بعد</p>
+      <p className="mt-2 text-sm leading-6 text-amber-800">
+        سيظهر الطلاب هنا بعد أن يسندهم مسؤول النظام إليك، وبعدها تستطيع متابعة طلباتهم وترشيحهم للتدريب.
+      </p>
+    </div>
+  );
+}
+
 const NAV_ITEMS = [
   { key: "الرئيسية", label: "الرئيسية" },
+  { key: "طلابي", label: "طلابي" },
   { key: "الترشيح", label: "الترشيح" },
   { key: "المتابعة", label: "المتابعة" },
   { key: "الحضور", label: "الحضور" },
@@ -96,6 +110,7 @@ export default function App() {
 
   // ── data from the backend ──
   const [rows, setRows] = useState([]); // GET /supervisor/students
+  const [myStudents, setMyStudents] = useState([]); // GET /supervisor/my-students (assigned by the admin)
   const [applications, setApplications] = useState([]); // GET /applications
   const [reports, setReports] = useState([]); // GET /reports
   const [visits, setVisits] = useState([]); // GET /visits
@@ -172,12 +187,13 @@ export default function App() {
   const loadAll = useCallback(async () => {
     setLoadError("");
     try {
-      const [meRes, rowsRes, appsRes, repRes, visRes, notRes, convRes, conRes, statsRes] = await Promise.all([
-        api.me(), api.supervisedStudents(), api.applications(), api.reports(), api.visits(),
+      const [meRes, rowsRes, myRes, appsRes, repRes, visRes, notRes, convRes, conRes, statsRes] = await Promise.all([
+        api.me(), api.supervisedStudents(), api.myStudents(), api.applications(), api.reports(), api.visits(),
         api.notifications(), api.conversations(), api.contacts(), api.stats(),
       ]);
       setMe(meRes);
       setRows(rowsRes);
+      setMyStudents(myRes.items);
       setApplications(appsRes.items);
       setReports(repRes.items);
       setVisits(visRes.items);
@@ -244,11 +260,11 @@ export default function App() {
 
   // ───────────── derived values ─────────────
   const rowOf = (assignmentId) => rows.find((r) => r.assignment.id === assignmentId);
-  const nameOf = (assignmentId) => rowOf(assignmentId)?.assignment.student.user.name || `تكليف #${assignmentId}`;
+  const nameOf = (assignmentId) => rowOf(assignmentId)?.assignment.student.user.name || `متدرب #${assignmentId}`;
 
   const pendingStudentReports = reports.filter((r) => (r.type === "WEEKLY" || r.type === "FINAL") && r.status === "SUBMITTED");
   const absenceWarnings = reports.filter((r) => r.type === "ABSENCE_WARNING");
-  const providerVisitReports = reports.filter((r) => r.type === "VISIT" || r.type === "APPROVAL");
+  const providerVisitReports = reports.filter((r) => r.type === "APPROVAL");
   const unreadMessages = conversations.reduce((s, c) => s + c.unreadCount, 0);
 
   const summary = useMemo(() => {
@@ -320,7 +336,9 @@ export default function App() {
   const handleNominate = (app) =>
     run(async () => {
       await api.nominate(app.id);
-      setApplications((await api.applications()).items);
+      const [appsRes, myRes] = await Promise.all([api.applications(), api.myStudents()]);
+      setApplications(appsRes.items);
+      setMyStudents(myRes.items);
     }, `تم ترشيح ${app.student.user.name} — الطلب الآن بانتظار قرار ${app.opportunity.organization.name}`);
 
   const handleAddNote = (e) => {
@@ -602,11 +620,23 @@ export default function App() {
                 </p>
               </section>
 
+              {myStudents.length === 0 ? (
+                <NoStudentsYet />
+              ) : (
+                <button type="button" onClick={() => setActivePage("طلابي")} className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 text-right shadow-sm hover:border-emerald-300">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500">الطلاب المسندون إليك</p>
+                    <p className="mt-1 text-2xl font-extrabold text-slate-900">{myStudents.length}</p>
+                  </div>
+                  <span className="text-xs font-bold text-emerald-700">عرض طلابي ←</span>
+                </button>
+              )}
+
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <button type="button" onClick={() => setActivePage("المتابعة")} className="rounded-2xl border border-slate-200 bg-white p-5 text-right shadow-sm hover:border-emerald-300">
                   <p className="text-xs font-semibold text-slate-500">متدربون حالياً</p>
                   <p className="mt-2 text-2xl font-extrabold text-slate-900">{summary.traineesCount}</p>
-                  <p className="mt-1 text-xs text-emerald-700">من أصل {rows.length} تكليف</p>
+                  <p className="mt-1 text-xs text-emerald-700">من أصل {rows.length} تدريب معتمد</p>
                 </button>
                 <button type="button" onClick={() => setActivePage("الترشيح")} className="rounded-2xl border border-slate-200 bg-white p-5 text-right shadow-sm hover:border-emerald-300">
                   <p className="text-xs font-semibold text-slate-500">طلبات بانتظار ترشيحك</p>
@@ -687,6 +717,68 @@ export default function App() {
             </div>
           )}
 
+          {/* ═════════════ طلابي ═════════════ */}
+          {activePage === "طلابي" && (
+            <section className="space-y-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-slate-900">طلابي</h2>
+                <p className="mt-1 text-xs leading-5 text-slate-600">
+                  الطلاب الذين أسندهم إليك مسؤول النظام. تتابع طلباتهم وترشّحهم لفرص التدريب من قسم «الترشيح».
+                </p>
+              </div>
+
+              {myStudents.length === 0 ? (
+                <NoStudentsYet />
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <table className="w-full text-right text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
+                        <th className="p-3">الطالب</th>
+                        <th className="p-3">الرقم الجامعي</th>
+                        <th className="p-3">التخصص</th>
+                        <th className="p-3">المعدل</th>
+                        <th className="p-3">الطلبات</th>
+                        <th className="p-3">الحالة</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {myStudents.map((st) => {
+                        const waiting = st.applications.filter((a) => a.status === "PENDING").length;
+                        const active = st.assignments.find((a) => a.status === "ACTIVE");
+                        const done = st.assignments.find((a) => a.status === "COMPLETED");
+                        const status = active ? "في التدريب"
+                          : done ? "أكمل التدريب"
+                          : st.applications.some((a) => a.status === "APPROVED") ? "مقبول — بانتظار اعتماد التدريب"
+                          : st.applications.some((a) => a.status === "NOMINATED") ? "مرشّح — بانتظار قرار الجهة"
+                          : waiting ? "بانتظار ترشيحك"
+                          : "لم يتقدّم بعد";
+                        return (
+                          <tr key={st.id}>
+                            <td className="p-3 font-semibold text-slate-900">{st.user.name}<br /><span className="text-[11px] font-normal text-slate-500" dir="ltr">{st.user.email}</span></td>
+                            <td className="p-3 text-slate-700">{st.universityId}</td>
+                            <td className="p-3 text-slate-700">{st.major || "—"}</td>
+                            <td className="p-3 text-slate-700">{st.gpa ?? "—"}</td>
+                            <td className="p-3 text-slate-700">{st.applications.length}</td>
+                            <td className="p-3">
+                              {waiting > 0 && !active ? (
+                                <button type="button" onClick={() => { setAppFilter("PENDING"); setActivePage("الترشيح"); }} className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+                                  {status} ({waiting})
+                                </button>
+                              ) : (
+                                <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{status}</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* ═════════════ الترشيح ═════════════ */}
           {activePage === "الترشيح" && (
             <section className="space-y-6">
@@ -695,8 +787,8 @@ export default function App() {
                   <div>
                     <h2 className="text-lg font-bold text-slate-900">ترشيح الطلاب المتقدمين لجهات التدريب</h2>
                     <p className="mt-1 text-xs leading-5 text-slate-600">
-                      الطالب يتقدّم على الفرصة من بوابته ← ترشّحه هنا ← تقبله جهة التدريب أو ترفضه ← ينشئ مسؤول النظام التكليف.
-                      المتقدمون مرتبون حسب المعدل التراكمي.
+                      يسند مسؤول النظام الطلاب إليك ← يتقدّم الطالب على الفرصة من بوابته ← ترشّحه هنا ← تقبله جهة التدريب أو ترفضه ← يعتمد مسؤول النظام التدريب.
+                      تظهر هنا طلبات طلابك فقط، مرتبة حسب المعدل التراكمي.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -714,8 +806,10 @@ export default function App() {
                 </div>
               </div>
 
-              {applicationsByOpportunity.length === 0 && (
-                <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">لا توجد طلبات في هذا التصنيف.</p>
+              {myStudents.length === 0 ? (
+                <NoStudentsYet />
+              ) : applicationsByOpportunity.length === 0 && (
+                <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">لا توجد طلبات من طلابك في هذا التصنيف.</p>
               )}
 
               {applicationsByOpportunity.map(({ opportunity: o, items }) => (
@@ -959,6 +1053,9 @@ export default function App() {
                           {" • "}
                           {log.checkOut ? `انصراف ${fmtDateTime(log.checkOut).split("،").pop()}` : log.checkIn ? "لم يسجل انصراف" : ""}
                         </p>
+                        {log.checkInDistance != null && (
+                          <p className="text-[11px] text-emerald-700">📍 من موقع التدريب: الحضور على بعد {log.checkInDistance} م{log.checkOutDistance != null ? ` • الانصراف على بعد ${log.checkOutDistance} م` : ""}</p>
+                        )}
                       </div>
                       <Badge info={ATT_STATUS[log.status]} />
                     </div>
@@ -1190,7 +1287,7 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                  <h3 className="text-base font-bold text-slate-900">تقارير الزيارة والإفادات (من جهات التدريب)</h3>
+                  <h3 className="text-base font-bold text-slate-900">إفادات جهات التدريب</h3>
                   <div className="divide-y divide-slate-100">
                     {providerVisitReports.length === 0 && <p className="py-2 text-sm text-slate-500">لا توجد تقارير من الجهات.</p>}
                     {providerVisitReports.map((r) => (
@@ -1259,7 +1356,7 @@ export default function App() {
                       {evalRow.finalGrade != null ? (
                         <p className="mt-3 text-3xl font-extrabold text-emerald-700">{evalRow.finalGrade} / 100</p>
                       ) : evalRow.assignment.status === "CANCELLED" ? (
-                        <p className="mt-3 text-sm text-slate-500">التكليف ملغى.</p>
+                        <p className="mt-3 text-sm text-slate-500">تم إلغاء هذا التدريب.</p>
                       ) : (
                         <form onSubmit={handleSetFinalGrade} className="mt-3 flex flex-col gap-2 sm:flex-row">
                           <input

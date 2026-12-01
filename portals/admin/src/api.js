@@ -97,6 +97,15 @@ export const api = {
   organization: (id) => request('GET', `/organizations/${id}`),
 
   logs: (params = {}) => request('GET', '/logs' + qs({ limit: 50, ...params })),
+
+  notifications: () => request('GET', '/notifications?limit=30'),
+  markRead: (id) => request('PATCH', `/notifications/${id}/read`),
+  markAllRead: () => request('PATCH', '/notifications/read-all'),
+
+  // students and the academic supervisor the administrator assigns to each
+  students: (params = {}) => request('GET', '/users/students' + qs(params)),
+  setStudentSupervisor: (studentId, academicSupervisorId) =>
+    request('PATCH', `/users/students/${studentId}/supervisor`, { academicSupervisorId }),
 };
 
 // ── Arabic labels ──
@@ -111,10 +120,12 @@ export const dateTime = (d) =>
 
 const ERRORS_AR = {
   'Invalid email or password': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-  'This student already has an active assignment': 'لدى هذا الطالب تكليف جارٍ بالفعل.',
+  'This student already has an active assignment': 'لدى هذا الطالب تدريب معتمد جارٍ بالفعل.',
   'No seats left for this opportunity': 'لا توجد مقاعد متبقية في هذه الفرصة.',
   'You cannot disable your own account': 'لا يمكنك إيقاف حسابك.',
   'Only pending supervisor or training-provider requests can be rejected': 'يمكن رفض طلبات التسجيل المعلّقة فقط.',
+  'This student has no academic supervisor. Assign one first': 'لم يُسند لهذا الطالب مشرف أكاديمي. اختر المشرف أولاً.',
+  'Academic supervisor not found': 'المشرف الأكاديمي غير موجود أو حسابه موقوف.',
 };
 export function errorAr(err) {
   if (err.code === 'PENDING') return 'الحساب قيد المراجعة.';

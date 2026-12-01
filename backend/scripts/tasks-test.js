@@ -119,7 +119,7 @@ async function main() {
     check('student completes the task with a note', r.status === 200 && r.data.status === 'DONE' && r.data.completedAt && r.data.studentNote, show(r));
 
     r = await api('GET', '/notifications?unread=true&limit=100', { token: t.company });
-    check('provider is notified that the task is done', r.data.items.some((n) => n.message.includes('completed the task: Tasks test: build the login page')), show(r));
+    check('provider is notified that the task is done', r.data.items.some((n) => n.message.includes('أنجز') && n.message.includes('Tasks test: build the login page')), show(r));
 
     r = await api('PATCH', `/tasks/${taskId}`, { token: t.academic, body: { title: 'changed' } });
     check('only the author edits a task (403)', r.status === 403, show(r));

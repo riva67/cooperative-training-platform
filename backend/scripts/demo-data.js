@@ -12,6 +12,8 @@
  * and for the admin portal (admin@coop.test):
  *  - two registration requests waiting for approval (an educational provider and an academic supervisor)
  *  - a student accepted by the provider and waiting for the admin to create the placement
+ *  - a new student (lama@coop.test) with no academic supervisor, to assign in "إسناد الطلاب"
+ * The demo students are assigned to academic@coop.test, except lama@coop.test.
  * Running it twice does nothing the second time.
  */
 require('dotenv').config();
@@ -35,10 +37,19 @@ const login = async (email) => (await api('POST', '/auth/login', { body: { email
 const ymd = (d) => d.toISOString().split('T')[0];
 const addDays = (n) => new Date(Date.now() + n * 864e5);
 
-async function ensureStudent(admin, email, name, universityId, major) {
+// Creates the student if needed. With academicSupervisorId the administrator also assigns the student to that
+// supervisor (a supervisor only sees and nominates the students assigned to them).
+async function ensureStudent(admin, email, name, universityId, major, academicSupervisorId) {
   const found = await api('GET', `/users?search=${encodeURIComponent(email)}`, { token: admin });
   if (!found.items.length) {
     await api('POST', '/users', { token: admin, body: { role: 'STUDENT', name, email, password: PASSWORD, universityId, major } });
+  }
+  if (academicSupervisorId) {
+    const { items } = await api('GET', `/users/students?search=${encodeURIComponent(email)}`, { token: admin });
+    const student = items.find((x) => x.user.email === email);
+    if (student && !student.academicSupervisorId) {
+      await api('PATCH', `/users/students/${student.id}/supervisor`, { token: admin, body: { academicSupervisorId } });
+    }
   }
   return login(email);
 }
@@ -50,6 +61,7 @@ async function main() {
     company: await login('company@coop.test'),
     academic: await login('academic@coop.test'),
   };
+  t.academicId = (await api('GET', '/auth/me', { token: t.academic })).academicSupervisor.id;
 
   const mine = await api('GET', '/opportunities?mine=true&limit=100', { token: t.company });
   const existing = mine.items.find((o) => o.title === TITLE);
@@ -72,16 +84,15 @@ async function main() {
   });
 
   // 1) a demo student -> placed (active trainee)
-  t.student = await ensureStudent(t.admin, 'noura@coop.test', 'نورة العتيبي', '446300178', 'علوم الحاسب');
+  t.student = await ensureStudent(t.admin, 'noura@coop.test', 'نورة العتيبي', '446300178', 'علوم الحاسب', t.academicId);
   const app1 = await api('POST', '/applications', { token: t.student, body: { opportunityId: opp.id } });
   await api('PATCH', `/applications/${app1.id}/status`, { token: t.academic, body: { status: 'NOMINATED' } });
   await api('PATCH', `/applications/${app1.id}/status`, { token: t.company, body: { status: 'APPROVED' } });
-  const me = await api('GET', '/auth/me', { token: t.academic });
   const company = await api('GET', '/auth/me', { token: t.company });
   const assignment = await api('POST', '/assignments', {
     token: t.admin,
     body: {
-      applicationId: app1.id, academicSupervisorId: me.academicSupervisor.id, orgSupervisorId: company.orgSupervisor.id,
+      applicationId: app1.id, orgSupervisorId: company.orgSupervisor.id,
       semester: 'الأول', academicYear: '1448',
     },
   });
@@ -91,12 +102,12 @@ async function main() {
   });
 
   // 2) a nominated student (accept / reject in the provider portal)
-  const sara = await ensureStudent(t.admin, 'sara@coop.test', 'سارة أحمد', '446300179', 'علوم الحاسب');
+  const sara = await ensureStudent(t.admin, 'sara@coop.test', 'سارة أحمد', '446300179', 'علوم الحاسب', t.academicId);
   const app2 = await api('POST', '/applications', { token: sara, body: { opportunityId: opp.id } });
   await api('PATCH', `/applications/${app2.id}/status`, { token: t.academic, body: { status: 'NOMINATED' } });
 
   // 3) a pending student (waits for the academic supervisor)
-  const reem = await ensureStudent(t.admin, 'reem@coop.test', 'ريم خالد', '446300180', 'نظم المعلومات');
+  const reem = await ensureStudent(t.admin, 'reem@coop.test', 'ريم خالد', '446300180', 'نظم المعلومات', t.academicId);
   await api('POST', '/applications', { token: reem, body: { opportunityId: opp.id } });
 
   // 4) a field-visit request for tomorrow 10:00 (Riyadh)
@@ -110,7 +121,7 @@ async function main() {
 
   console.log('Demo data created. Log in to the provider portal with company@coop.test / ' + PASSWORD);
   console.log('Admin portal: admin@coop.test — 2 registration requests + 1 student waiting for a placement.');
-  console.log('Demo student accounts: noura@coop.test (trainee), sara@coop.test, reem@coop.test (same password).');
+  console.log('Demo student accounts: noura@coop.test (trainee), sara@coop.test, reem@coop.test, lama@coop.test (same password).');
 }
 
 // Data for the admin portal. Returns true when something was added.
@@ -134,8 +145,15 @@ async function adminDemo(t, opportunityId) {
     }
   }
 
+  // a new student with no academic supervisor yet (the admin assigns one in "إسناد الطلاب")
+  const lamaFound = await api('GET', `/users?search=${encodeURIComponent('lama@coop.test')}`, { token: t.admin });
+  if (!lamaFound.items.length) {
+    await ensureStudent(t.admin, 'lama@coop.test', 'لمى الشهري', '446300182', 'علوم الحاسب');
+    added = true;
+  }
+
   // a student accepted by the provider, waiting for the admin to create the placement
-  const joud = await ensureStudent(t.admin, 'joud@coop.test', 'جود المالكي', '446300181', 'علوم الحاسب');
+  const joud = await ensureStudent(t.admin, 'joud@coop.test', 'جود المالكي', '446300181', 'علوم الحاسب', t.academicId);
   const apps = await api('GET', `/applications?opportunityId=${opportunityId}&limit=100`, { token: joud });
   if (!apps.items.length) {
     const app = await api('POST', '/applications', { token: joud, body: { opportunityId } });

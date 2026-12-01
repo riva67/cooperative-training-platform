@@ -20,7 +20,8 @@ const fullInclude = {
 
 const createSchema = z.object({
   applicationId: z.number().int().positive(),
-  academicSupervisorId: z.number().int().positive(),
+  // optional: defaults to the academic supervisor the administrator assigned to the student
+  academicSupervisorId: z.number().int().positive().optional(),
   orgSupervisorId: z.number().int().positive(),
   semester: z.string().max(50).optional(),
   academicYear: z.string().max(20).optional(),
@@ -48,13 +49,17 @@ router.post(
   requireRole('ADMIN'),
   validate(createSchema),
   asyncHandler(async (req, res) => {
-    const { applicationId, academicSupervisorId, orgSupervisorId, semester, academicYear } = req.body;
+    const { applicationId, orgSupervisorId, semester, academicYear } = req.body;
 
     const application = await prisma.application.findUnique({
       where: { id: applicationId },
-      include: { opportunity: true },
+      include: { opportunity: true, student: true },
     });
     if (!application) throw new HttpError(404, 'Application not found');
+    const academicSupervisorId = req.body.academicSupervisorId ?? application.student.academicSupervisorId;
+    if (!academicSupervisorId) {
+      throw new HttpError(400, 'This student has no academic supervisor. Assign one first');
+    }
     if (application.status !== 'APPROVED') {
       throw new HttpError(400, 'Application must be APPROVED before creating an assignment');
     }
@@ -82,6 +87,11 @@ router.post(
         throw new HttpError(409, 'No seats left for this opportunity');
       }
 
+      // the student's academic supervisor follows the placement
+      if (application.student.academicSupervisorId !== academicSupervisorId) {
+        await tx.student.update({ where: { id: application.studentId }, data: { academicSupervisorId } });
+      }
+
       return tx.trainingAssignment.create({
         data: {
           studentId: application.studentId,
@@ -99,9 +109,9 @@ router.post(
 
     await logAction(req.user.id, 'ASSIGNMENT_CREATED', 'TrainingAssignment', assignment.id, { applicationId });
     await Promise.all([
-      notify(assignment.student.userId, `You have been placed at ${assignment.opportunity.organization.name}: ${assignment.opportunity.title}`),
-      notify(assignment.academicSupervisor.userId, `A new trainee was assigned to you: ${assignment.student.user.name}`),
-      notify(assignment.orgSupervisor.userId, `A new trainee was assigned to you: ${assignment.student.user.name}`),
+      notify(assignment.student.userId, `تم تعيينك للتدريب في ${assignment.opportunity.organization.name}: ${assignment.opportunity.title}`),
+      notify(assignment.academicSupervisor.userId, `تم اعتماد تدريب الطالب ${assignment.student.user.name} في ${assignment.opportunity.organization.name}.`),
+      notify(assignment.orgSupervisor.userId, `تم اعتماد تدريب متدرب جديد لديكم: ${assignment.student.user.name}`),
     ]);
 
     res.status(201).json(assignment);
@@ -154,7 +164,8 @@ router.patch(
     const updated = await prisma.trainingAssignment.update({ where: { id }, data: { status }, include: fullInclude });
 
     await logAction(req.user.id, `ASSIGNMENT_${status}`, 'TrainingAssignment', id);
-    await notify(current.student.userId, `Your training assignment is now ${status}`);
+    const STATUS_AR = { ACTIVE: 'جارٍ', COMPLETED: 'مكتمل', CANCELLED: 'ملغى' };
+    await notify(current.student.userId, `حالة تدريبك الآن: ${STATUS_AR[status]}`);
 
     res.json(updated);
   })
@@ -194,7 +205,7 @@ router.patch(
       where: { id: a.id }, data: { commencementDate: req.body.commencementDate }, include: fullInclude,
     });
     await logAction(req.user.id, 'COMMENCEMENT_CONFIRMED', 'TrainingAssignment', a.id);
-    await notify(a.academicSupervisor.userId, `${a.student.user.name} started training at ${a.opportunity.organization.name}`);
+    await notify(a.academicSupervisor.userId, `باشر الطالب ${a.student.user.name} التدريب في ${a.opportunity.organization.name}`);
     res.json(updated);
   })
 );

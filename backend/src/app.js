@@ -52,6 +52,7 @@ app.use('/evaluations', require('./modules/evaluations/evaluations.routes'));
 app.use('/visits', require('./modules/visits/visits.routes'));
 app.use('/messages', require('./modules/messages/messages.routes'));
 app.use('/attachments', require('./modules/attachments/attachments.routes'));
+app.use('/public', require('./modules/public/public.routes'));      // public home page data (no login)
 
 // ── Feature modules ──
 // These routers are mounted at the ROOT: each route defines its full path and its own `authenticate`

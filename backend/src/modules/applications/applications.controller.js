@@ -8,12 +8,13 @@ const { todayDate, dateOnly } = require('../../utils/dates');
 
 const userSelect = { id: true, name: true, email: true };
 const appInclude = {
-  student: { include: { user: { select: userSelect } } },
+  student: { include: { user: { select: userSelect }, academicSupervisor: { select: { userId: true } } } },
   opportunity: { include: { organization: true } },
 };
 
 // Which applications may this user see?
-//  STUDENT -> own | ORG_SUPERVISOR -> to their organization | ACADEMIC_SUPERVISOR / ADMIN -> all
+//  STUDENT -> own | ORG_SUPERVISOR -> to their organization
+//  ACADEMIC_SUPERVISOR -> of the students the administrator assigned to them | ADMIN -> all
 async function applicationScope(user) {
   switch (user.role) {
     case 'STUDENT': return { student: { userId: user.id } };
@@ -21,7 +22,7 @@ async function applicationScope(user) {
       const p = await getOrgSupervisorProfile(user);
       return { opportunity: { organizationId: p.organizationId } };
     }
-    case 'ACADEMIC_SUPERVISOR':
+    case 'ACADEMIC_SUPERVISOR': return { student: { academicSupervisor: { userId: user.id } } };
     case 'ADMIN': return {};
     default: return { id: -1 };
   }
@@ -64,14 +65,17 @@ const createApplication = asyncHandler(async (req, res) => {
 
   await logAction(req.user.id, 'APPLICATION_CREATED', 'Application', created.id, { opportunityId });
   const orgUsers = await orgSupervisorUserIds(opportunity.organizationId);
-  await Promise.all(orgUsers.map((uid) => notify(uid, `New application from ${req.user.name} for "${opportunity.title}"`)));
-  // academic supervisors nominate the applicants, so they are notified too
-  const academics = await userIdsByRole('ACADEMIC_SUPERVISOR');
-  await Promise.all(
-    academics.map((uid) =>
-      notify(uid, `${req.user.name} applied to "${opportunity.title}" at ${opportunity.organization.name}. Waiting for nomination.`)
-    )
-  );
+  await Promise.all(orgUsers.map((uid) => notify(uid, `طلب تقديم جديد من ${req.user.name} على فرصة «${opportunity.title}»`)));
+  // the student's own academic supervisor nominates; without one, the administrators are asked to assign one
+  const supervisorUserId = created.student.academicSupervisor?.userId;
+  if (supervisorUserId) {
+    await notify(supervisorUserId, `قدّم الطالب ${req.user.name} على فرصة «${opportunity.title}» في ${opportunity.organization.name}، وطلبه بانتظار ترشيحك.`);
+  } else {
+    const admins = await userIdsByRole('ADMIN');
+    await Promise.all(admins.map((uid) =>
+      notify(uid, `قدّم الطالب ${req.user.name} على فرصة «${opportunity.title}» ولم يُسند له مشرف أكاديمي بعد. أسند له مشرفاً ليتم ترشيحه.`)
+    ));
+  }
 
   res.status(201).json(created);
 });
@@ -121,6 +125,9 @@ const updateStatus = asyncHandler(async (req, res) => {
       throw new HttpError(403, 'Only an academic supervisor can nominate');
     }
     if (current !== 'PENDING') throw new HttpError(400, 'Only PENDING applications can be nominated');
+    if (!isAdmin && application.student.academicSupervisor?.userId !== req.user.id) {
+      throw new HttpError(403, 'You can only nominate students assigned to you');
+    }
   } else {
     // APPROVED or REJECTED
     if (!isAdmin) {
@@ -145,26 +152,56 @@ const updateStatus = asyncHandler(async (req, res) => {
     }
   }
 
-  const updated = await prisma.application.update({ where: { id }, data: { status }, include: appInclude });
+  // A student is accepted at one place only: approving closes the student's other open applications,
+  // so another organization cannot accept them too and keep a seat another student could use.
+  const { updated, closed } = await prisma.$transaction(async (tx) => {
+    const updated = await tx.application.update({ where: { id }, data: { status }, include: appInclude });
+    let closed = [];
+    if (status === 'APPROVED') {
+      closed = await tx.application.findMany({
+        where: { studentId: application.studentId, id: { not: id }, status: { in: ['PENDING', 'NOMINATED'] } },
+        include: { opportunity: true },
+      });
+      if (closed.length) {
+        await tx.application.updateMany({ where: { id: { in: closed.map((c) => c.id) } }, data: { status: 'REJECTED' } });
+      }
+    }
+    return { updated, closed };
+  });
 
   await logAction(req.user.id, `APPLICATION_${status}`, 'Application', id, { from: current });
+  for (const c of closed) {
+    await logAction(req.user.id, 'APPLICATION_REJECTED', 'Application', c.id, { from: c.status, reason: 'accepted elsewhere', acceptedApplicationId: id });
+  }
 
   const title = application.opportunity.title;
   const orgName = application.opportunity.organization.name;
+  const studentName = application.student.user.name;
   const messages = {
-    NOMINATED: `You were nominated by the university for "${title}" at ${orgName}. Waiting for the organization's decision.`,
-    APPROVED: `Congratulations! Your application for "${title}" at ${orgName} was approved.`,
-    REJECTED: `Your application for "${title}" at ${orgName} was rejected.`,
+    NOMINATED: `رشّحك المشرف الأكاديمي لفرصة «${title}» في ${orgName}. بانتظار قرار جهة التدريب.`,
+    APPROVED: `مبروك! تم قبول طلبك لفرصة «${title}» في ${orgName}.`,
+    REJECTED: `تم رفض طلبك لفرصة «${title}» في ${orgName}.`,
   };
   await notify(application.student.userId, messages[status]);
 
   if (status === 'NOMINATED') {
     const orgUsers = await orgSupervisorUserIds(application.opportunity.organizationId);
-    await Promise.all(orgUsers.map((uid) => notify(uid, `${application.student.user.name} was nominated for "${title}". Please approve or reject.`)));
+    await Promise.all(orgUsers.map((uid) => notify(uid, `تم ترشيح الطالب ${studentName} لفرصة «${title}». الرجاء قبوله أو رفضه.`)));
   }
   if (status === 'APPROVED') {
     const admins = await userIdsByRole('ADMIN');
-    await Promise.all(admins.map((uid) => notify(uid, `${application.student.user.name} was approved for "${title}". Create the assignment.`)));
+    await Promise.all(admins.map((uid) => notify(uid, `تم قبول الطالب ${studentName} في فرصة «${title}» لدى ${orgName}. اعتمد تدريبه.`)));
+    if (closed.length) {
+      await notify(
+        application.student.userId,
+        `أُغلقت طلباتك الأخرى (${closed.map((c) => `«${c.opportunity.title}»`).join('، ')}) لأنك قُبلت في فرصة «${title}».`
+      );
+      // organizations that had this student nominated are told the seat is free again
+      for (const c of closed.filter((x) => x.status === 'NOMINATED')) {
+        const orgUsers = await orgSupervisorUserIds(c.opportunity.organizationId);
+        await Promise.all(orgUsers.map((uid) => notify(uid, `سُحب ترشيح الطالب ${studentName} لفرصة «${c.opportunity.title}» لأنه قُبل في جهة أخرى.`)));
+      }
+    }
   }
 
   res.json(updated);
@@ -183,7 +220,12 @@ const getApplicantsForOpportunity = asyncHandler(async (req, res) => {
     }
   }
 
-  const where = { opportunityId, ...(req.query.status && { status: req.query.status }) };
+  const where = {
+    opportunityId,
+    ...(req.query.status && { status: req.query.status }),
+    // an academic supervisor sees only the students assigned to them
+    ...(req.user.role === 'ACADEMIC_SUPERVISOR' && { student: { academicSupervisor: { userId: req.user.id } } }),
+  };
   const items = await prisma.application.findMany({
     where,
     include: { student: { include: { user: { select: userSelect } } } },

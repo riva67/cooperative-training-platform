@@ -8,6 +8,7 @@
  * It creates temporary data and deletes it at the end.
  */
 require('dotenv').config();
+const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 
 const prisma = new PrismaClient();
@@ -45,13 +46,24 @@ async function main() {
   const health = await api('GET', '/health');
   if (health.status !== 200) throw new Error('Server is not running. Start it with: npm run dev');
 
+  // a temporary student (with no supervisor and no placement), deleted at the end
+  const tempEmail = `flow-student-${Date.now()}@coop.test`;
+  const tempUser = await prisma.user.create({
+    data: {
+      name: 'Flow Test Student', email: tempEmail, passwordHash: await bcrypt.hash(PASSWORD, 10), role: 'STUDENT',
+      student: { create: { universityId: `FT${Date.now()}`, gpa: 4.5 } },
+    },
+  });
   const t = {
     admin: await login('admin@coop.test'),
-    student: await login('student@coop.test'),
+    student: await login(tempEmail),
     academic: await login('academic@coop.test'),
     company: await login('company@coop.test'),
   };
   let opportunityId = null;
+  let otherOpportunityId = null;
+  const academic = await prisma.academicSupervisor.findFirst({ where: { user: { email: 'academic@coop.test' } } });
+  const studentProfile = await prisma.student.findFirst({ where: { userId: tempUser.id } });
 
   try {
     console.log('Opportunities');
@@ -71,13 +83,42 @@ async function main() {
     r = await api('GET', '/opportunities?search=Flow%20test', { token: t.student });
     check('student can search opportunities', r.status === 200 && r.data.items.some((o) => o.id === opportunityId), show(r));
 
+    r = await api('POST', '/opportunities', {
+      token: t.company,
+      body: { title: 'Flow test second opportunity', description: 'Temporary', seats: 1, startDate: ymd(addDays(-1)), endDate: ymd(addDays(30)) },
+    });
+    otherOpportunityId = r.data?.id;
+
+    console.log('Student assigned to an academic supervisor by the admin');
+    r = await api('PATCH', `/users/students/${studentProfile.id}/supervisor`, { token: t.admin, body: { academicSupervisorId: null } });
+    check('admin removes the student\'s supervisor (200)', r.status === 200 && r.data.academicSupervisorId === null, show(r));
+    r = await api('GET', '/supervisor/my-students', { token: t.academic });
+    check('supervisor does not see an unassigned student', r.status === 200 && !r.data.items.some((x) => x.id === studentProfile.id), show(r));
+
     console.log('Applications');
     r = await api('POST', '/applications', { token: t.student, body: { opportunityId } });
     check('student applies (201, PENDING)', r.status === 201 && r.data.status === 'PENDING', show(r));
     const applicationId = r.data?.id;
 
+    r = await api('GET', '/notifications?unread=true&limit=100', { token: t.admin });
+    check('admin is told the applicant has no supervisor', r.status === 200 && r.data.items.some((n) => n.message.includes('Flow test opportunity') && n.message.includes('مشرف')), show(r));
+    r = await api('GET', '/applications?limit=100', { token: t.academic });
+    check('supervisor does not see applications of unassigned students', r.status === 200 && !r.data.items.some((a) => a.id === applicationId), show(r));
+    r = await api('PATCH', `/applications/${applicationId}/status`, { token: t.academic, body: { status: 'NOMINATED' } });
+    check('supervisor cannot nominate a student not assigned to them (403)', r.status === 403, show(r));
+
+    r = await api('PATCH', `/users/students/${studentProfile.id}/supervisor`, { token: t.student, body: { academicSupervisorId: academic.id } });
+    check('student cannot assign a supervisor (403)', r.status === 403, show(r));
+    r = await api('PATCH', `/users/students/${studentProfile.id}/supervisor`, { token: t.admin, body: { academicSupervisorId: academic.id } });
+    check('admin assigns the student to the supervisor (200)', r.status === 200 && r.data.academicSupervisorId === academic.id, show(r));
+    r = await api('GET', '/supervisor/my-students', { token: t.academic });
+    check('supervisor now sees the student and the application', r.status === 200
+      && r.data.items.some((x) => x.id === studentProfile.id && x.applications.some((a) => a.id === applicationId)), show(r));
+
+    r = await api('POST', '/applications', { token: t.student, body: { opportunityId: otherOpportunityId } });
+    const otherApplicationId = r.data?.id;
     r = await api('GET', '/notifications?unread=true&limit=100', { token: t.academic });
-    check('academic supervisor is notified of the application', r.status === 200 && r.data.items.some((n) => n.message.includes('Flow test opportunity')), show(r));
+    check('the assigned supervisor is notified of a new application', r.status === 200 && r.data.items.some((n) => n.message.includes('Flow test second opportunity')), show(r));
 
     r = await api('POST', '/applications', { token: t.student, body: { opportunityId } });
     check('applying twice is rejected (409)', r.status === 409, show(r));
@@ -93,29 +134,42 @@ async function main() {
 
     r = await api('PATCH', `/applications/${applicationId}/status`, { token: t.company, body: { status: 'APPROVED' } });
     check('company approves (200)', r.status === 200 && r.data.status === 'APPROVED', show(r));
+    const other = await prisma.application.findUnique({ where: { id: otherApplicationId } });
+    check('the student\'s other open application is closed automatically', other?.status === 'REJECTED', `(got ${other?.status})`);
 
     console.log('Assignment');
-    const academic = await prisma.academicSupervisor.findFirst({ where: { user: { email: 'academic@coop.test' } } });
     const orgSup = await prisma.orgSupervisor.findFirst({ where: { user: { email: 'company@coop.test' } } });
     r = await api('POST', '/assignments', {
       token: t.admin,
-      body: { applicationId, academicSupervisorId: academic.id, orgSupervisorId: orgSup.id, semester: 'Test', academicYear: '1448' },
+      body: { applicationId, orgSupervisorId: orgSup.id, semester: 'Test', academicYear: '1448' },
     });
-    check('admin creates the assignment (201)', r.status === 201, show(r));
+    check('admin creates the assignment; supervisor defaults to the student\'s (201)', r.status === 201 && r.data.academicSupervisorId === academic.id, show(r));
     const assignmentId = r.data?.id;
 
     r = await api('GET', `/assignments/${assignmentId}/letter`, { token: t.student });
     check('training letter is generated', r.status === 200 && r.data.studentName && r.data.companyName, show(r));
 
-    console.log('Attendance');
-    r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId } });
-    check('student checks in (201)', r.status === 201, show(r));
-    const attendanceId = r.data?.id;
+    console.log('Attendance (geofence: within the training site only)');
+    const SITE = { latitude: 17.5656, longitude: 44.2289 };
+    r = await api('PATCH', `/opportunities/${opportunityId}`, { token: t.company, body: { latitude: SITE.latitude } });
+    check('latitude without longitude is refused (400)', r.status === 400, show(r));
+    r = await api('PATCH', `/opportunities/${opportunityId}`, { token: t.company, body: { ...SITE, radiusMeters: 200 } });
+    check('company sets the training site on the map', r.status === 200 && r.data.latitude === SITE.latitude && r.data.radiusMeters === 200, show(r));
 
     r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId } });
+    check('check-in without a location is refused (400)', r.status === 400 && r.data.code === 'LOCATION_REQUIRED', show(r));
+    r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId, latitude: 17.5856, longitude: 44.2289, accuracy: 20 } });
+    check('check-in ~2.2 km away is refused (403) with the distance', r.status === 403 && r.data.code === 'OUT_OF_RANGE' && r.data.distance > 2000, show(r));
+
+    r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId, latitude: 17.5660, longitude: 44.2290, accuracy: 15 } });
+    check('student checks in at the site (201) and the distance is saved', r.status === 201 && r.data.checkInDistance < 100, show(r));
+    const attendanceId = r.data?.id;
+    const near = { latitude: 17.5658, longitude: 44.2288, accuracy: 10 };
+
+    r = await api('POST', '/attendance/check-in', { token: t.student, body: { assignmentId, ...near } });
     check('second check-in is rejected (409)', r.status === 409, show(r));
 
-    r = await api('POST', '/attendance/check-out', { token: t.student, body: { assignmentId } });
+    r = await api('POST', '/attendance/check-out', { token: t.student, body: { assignmentId, ...near } });
     check('student checks out (200, early-leave warning)', r.status === 200 && r.data.checkOut && r.data.warning, show(r));
 
     r = await api('PATCH', `/attendance/${attendanceId}`, { token: t.company, body: { status: 'LATE' } });
@@ -172,10 +226,12 @@ async function main() {
     check('stats are not available to students (403)', r.status === 403, show(r));
   } finally {
     // cleanup: deleting the opportunity cascades to applications; assignments are removed first
-    if (opportunityId) {
-      await prisma.trainingAssignment.deleteMany({ where: { opportunityId } });
-      await prisma.trainingOpportunity.delete({ where: { id: opportunityId } }).catch(() => {});
+    for (const id of [opportunityId, otherOpportunityId].filter(Boolean)) {
+      await prisma.trainingAssignment.deleteMany({ where: { opportunityId: id } });
+      await prisma.trainingOpportunity.delete({ where: { id } }).catch(() => {});
     }
+    await prisma.trainingAssignment.deleteMany({ where: { studentId: studentProfile.id } });
+    await prisma.user.delete({ where: { id: tempUser.id } }).catch((e) => console.error('cleanup:', e.message));
     await prisma.$disconnect();
   }
 

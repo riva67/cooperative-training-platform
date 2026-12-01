@@ -3,6 +3,7 @@ import './App.css';
 import Visits from './visits';
 import EvaluationSection from './EvaluationSection';
 import TraineeWork from './TraineeWork';
+import NotificationBell from './NotificationBell';
 import coverImg from './assets/COVER.jpeg';
 import {
   api, errorAr, getToken, getSavedUser, saveSession, clearSession, consumeHashSession, MAIN_PORTAL_URL,
@@ -16,14 +17,56 @@ const TABS = [
   { key: 'work', label: 'مهام المتدربين', desc: 'أسند المهام للمتدربين وتابع إنجازها والأنشطة التي يوثقونها.' },
   { key: 'evaluation', label: 'تقييم المتدرب', desc: 'عبّئ نموذج تقييم المتدرب من جهة التدريب.' },
   { key: 'visits', label: 'زيارات المشرف', desc: 'رد على طلبات الزيارات الميدانية من المشرف الأكاديمي.' },
-  { key: 'reports', label: 'التقارير', desc: 'أرسل تقارير الزيارات وإنذارات الغياب، وراجع تقارير المتدربين.' },
+  { key: 'reports', label: 'التقارير', desc: 'أرسل إنذارات الغياب وإفادات الجهة، وراجع تقارير المتدربين.' },
 ];
+
+// which tab a notification opens
+function tabForNotification(message) {
+  if (message.includes('ترشيح') || message.includes('طلب تقديم')) return 'opportunities';
+  if (message.includes('زيارة')) return 'visits';
+  if (message.includes('المهمة')) return 'work';
+  if (message.includes('تقرير')) return 'reports';
+  if (message.includes('متدرب')) return 'home';
+  return null;
+}
 
 const emptyOppForm = {
   title: '', description: '', type: 'COOP', status: 'OPEN',
   startDate: '', endDate: '', deadline: '', seats: 1,
   location: '', target: '', requirements: '',
+  latitude: '', longitude: '', radiusMeters: 300,
 };
+
+
+// Asks the browser for the position: high accuracy first, then a quicker low-accuracy attempt.
+// Errors are Arabic and say what to fix (permission, the device's location services, or a timeout).
+function geoMessage(err, purpose) {
+  if (err.code === 1) return `تم رفض إذن الموقع. اضغط على أيقونة القفل بجانب الرابط واسمح بـ «الموقع»، ثم حاول مرة أخرى. ${purpose}`;
+  if (err.code === 2) return 'الجهاز لم يحدد موقعك: فعّل خدمات الموقع للمتصفح من إعدادات النظام (الخصوصية والأمان ← خدمات الموقع)، وتأكد من تشغيل الواي فاي، ثم أعد تشغيل المتصفح وحاول مرة أخرى.';
+  return 'استغرق تحديد موقعك وقتاً أطول من المتوقع. تأكد من تشغيل الواي فاي وحاول مرة أخرى.';
+}
+function getPosition(purpose) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('المتصفح لا يدعم تحديد الموقع.'));
+      return;
+    }
+    const fail = (err) => reject(new Error(geoMessage(err, purpose)));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve(p.coords),
+      (err) => {
+        if (err.code === 1) { fail(err); return; }
+        // retry without high accuracy (faster, works with Wi-Fi positioning only)
+        navigator.geolocation.getCurrentPosition((p) => resolve(p.coords), fail, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+}
+
+// the browser's current position (used to set the training site on the map)
+const currentPosition = () => getPosition('');
+const mapLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 // البنود الإلزامية قبل النشر
 const REQUIRED_FIELDS = {
@@ -69,11 +112,14 @@ const toUi = (o) => ({
   duration: durationOf(o.startDate, o.endDate),
   target: o.target || '—',
   requirements: o.requirements || '',
+  latitude: o.latitude,
+  longitude: o.longitude,
+  radiusMeters: o.radiusMeters,
 });
 
 const statusClass = (s) => (s === 'APPROVED' ? 'badge' : s === 'REJECTED' ? 'badge danger' : 'badge pending');
 
-const REPORT_TYPE_AR = { WEEKLY: 'أسبوعي', FINAL: 'نهائي', APPROVAL: 'إفادة', ABSENCE_WARNING: 'إنذار غياب', VISIT: 'تقرير زيارة' };
+const REPORT_TYPE_AR = { WEEKLY: 'أسبوعي', FINAL: 'نهائي', APPROVAL: 'إفادة', ABSENCE_WARNING: 'إنذار غياب' };
 const REPORT_STATUS_AR = { SUBMITTED: 'بانتظار المراجعة', APPROVED: 'معتمد', REJECTED: 'مرفوض', DRAFT: 'مسودة' };
 
 export default function App() {
@@ -254,10 +300,23 @@ export default function App() {
       startDate: o.startDate, endDate: o.endDate, deadline: o.deadlineIso, seats: o.seats,
       location: o.location === '—' ? '' : o.location, target: o.target === '—' ? '' : o.target,
       requirements: o.requirements || '',
+      latitude: o.latitude ?? '', longitude: o.longitude ?? '', radiusMeters: o.radiusMeters ?? 300,
     });
     setShowOppForm(true);
   };
-  const closeOppForm = () => { setShowOppForm(false); setFormError(''); };
+  const closeOppForm = () => { setShowOppForm(false); setFormError(''); setLocating(''); };
+
+  const [locating, setLocating] = useState('');
+  const useMyLocation = async () => {
+    setLocating('جاري تحديد موقعك...');
+    try {
+      const c = await currentPosition();
+      setOppForm((form) => ({ ...form, latitude: c.latitude.toFixed(6), longitude: c.longitude.toFixed(6) }));
+      setLocating(`✅ تم تحديد الموقع (الدقة تقريباً ${Math.round(c.accuracy)} متر).`);
+    } catch (err) {
+      setLocating(`⚠️ ${err.message}`);
+    }
+  };
   const f = (k) => (e) => setOppForm({ ...oppForm, [k]: e.target.value });
 
   const saveOpp = async (e) => {
@@ -280,11 +339,25 @@ export default function App() {
       setFormError('آخر موعد للتقديم يجب أن يكون قبل نهاية التدريب');
       return;
     }
+    const hasLat = String(oppForm.latitude).trim() !== '';
+    const hasLng = String(oppForm.longitude).trim() !== '';
+    if (hasLat !== hasLng || (hasLat && (Number.isNaN(Number(oppForm.latitude)) || Number.isNaN(Number(oppForm.longitude))))) {
+      setFormError('أدخل خط العرض وخط الطول معاً، أو استخدم زر «استخدام موقعي الحالي».');
+      return;
+    }
+    const radius = Number(oppForm.radiusMeters);
+    if (!(radius >= 50 && radius <= 5000)) {
+      setFormError('نطاق الحضور يجب أن يكون بين 50 و 5000 متر');
+      return;
+    }
 
     const data = {
       title: oppForm.title.trim(), description: oppForm.description.trim(), type: oppForm.type,
       seats: Number(oppForm.seats), startDate: oppForm.startDate, endDate: oppForm.endDate, deadline: oppForm.deadline,
       location: oppForm.location.trim(), target: oppForm.target.trim(), requirements: oppForm.requirements.trim(),
+      latitude: hasLat ? Number(oppForm.latitude) : null,
+      longitude: hasLng ? Number(oppForm.longitude) : null,
+      radiusMeters: radius,
     };
     setSaving(true);
     try {
@@ -327,7 +400,7 @@ export default function App() {
       setReportMsg('اختر المتدرب ونوع التقرير واكتب التفاصيل.');
       return;
     }
-    const defaultTitle = { ABSENCE_WARNING: 'إنذار غياب', VISIT: 'تقرير زيارة', APPROVAL: 'إفادة جهة التدريب' }[reportType];
+    const defaultTitle = { ABSENCE_WARNING: 'إنذار غياب', APPROVAL: 'إفادة جهة التدريب' }[reportType];
     try {
       await api.submitReport({
         assignmentId: Number(assignmentId), type: reportType, title: title.trim() || defaultTitle, content: details.trim(),
@@ -424,6 +497,7 @@ export default function App() {
       </div>
       <ul className="meta">
         <li>📍 موقع التدريب : {item.location}</li>
+        <li>{item.latitude != null ? `🛰️ الحضور مسموح ضمن ${item.radiusMeters} متر من موقع التدريب` : '⚠️ لم يُحدد موقع الحضور على الخريطة'}</li>
         <li>⏳ مدة التدريب : {item.duration}</li>
         <li>🗓️ من {dmy(item.startDate)} إلى {dmy(item.endDate)}</li>
         <li>👥 مخصص لطلاب {item.target}</li>
@@ -457,7 +531,7 @@ export default function App() {
   const studentReports = reports.filter((r) => r.type === 'WEEKLY' || r.type === 'FINAL');
   const sentReports = reports.filter((r) => !['WEEKLY', 'FINAL'].includes(r.type));
   const traineeName = (assignmentId) =>
-    trainees.find((t) => t.assignment.id === assignmentId)?.assignment.student.user.name || `تكليف #${assignmentId}`;
+    trainees.find((t) => t.assignment.id === assignmentId)?.assignment.student.user.name || `متدرب #${assignmentId}`;
 
   return (
     <div className="portal-wrapper" dir="rtl">
@@ -465,7 +539,10 @@ export default function App() {
 
       <header className="portal-header">
         <div className="brand-title">منصة التدريب التعاوني | بوابة جهة التدريب</div>
-        <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="القائمة">☰</button>
+        <div className="header-actions">
+          <NotificationBell onNavigate={goTo} tabFor={tabForNotification} />
+          <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="القائمة">☰</button>
+        </div>
       </header>
 
       {menuOpen && (
@@ -670,7 +747,7 @@ export default function App() {
         {activeTab === 'reports' && (
           <section className="section">
             <div className="content-box">
-              <h2 className="section-title">إرسال تقرير زيارة أو إنذار غياب</h2>
+              <h2 className="section-title">إرسال إنذار غياب أو إفادة جهة التدريب</h2>
               {activeTrainees.length === 0 ? (
                 <p className="muted">لا يوجد متدربون حالياً في جهتك.</p>
               ) : (
@@ -697,7 +774,6 @@ export default function App() {
                     >
                       <option value="">اختر النوع...</option>
                       <option value="ABSENCE_WARNING">إنذار غياب</option>
-                      <option value="VISIT">تقرير زيارة</option>
                       <option value="APPROVAL">إفادة جهة التدريب</option>
                     </select>
                   </div>
@@ -834,6 +910,29 @@ export default function App() {
               <div className="form-group full">
                 <label>موقع التدريب <Req /></label>
                 <input value={oppForm.location} onChange={f('location')} placeholder="المدينة، الحي" />
+              </div>
+              <div className="form-group full geo-box">
+                <label>موقع الحضور على الخريطة (التحقق من النطاق الجغرافي)</label>
+                <p className="muted" style={{ margin: '0 0 8px' }}>
+                  لا يستطيع المتدرب تسجيل حضوره أو انصرافه إلا إذا كان داخل هذا النطاق من موقع التدريب.
+                  اضغط الزر وأنت في مقر التدريب، أو أدخل الإحداثيات.
+                </p>
+                <div className="geo-row">
+                  <button type="button" className="btn btn-outline-sm" onClick={useMyLocation}>📍 استخدام موقعي الحالي</button>
+                  {oppForm.latitude !== '' && oppForm.longitude !== '' && (
+                    <a href={mapLink(oppForm.latitude, oppForm.longitude)} target="_blank" rel="noreferrer">عرض على الخريطة</a>
+                  )}
+                </div>
+                {locating && <p className="muted" style={{ margin: '6px 0 0' }}>{locating}</p>}
+                <div className="geo-row" style={{ marginTop: 8 }}>
+                  <input dir="ltr" placeholder="خط العرض 17.5656" value={oppForm.latitude} onChange={f('latitude')} />
+                  <input dir="ltr" placeholder="خط الطول 44.2289" value={oppForm.longitude} onChange={f('longitude')} />
+                  <input type="number" min="50" max="5000" step="50" value={oppForm.radiusMeters} onChange={f('radiusMeters')} title="نطاق الحضور بالمتر" />
+                  <span className="muted">متر</span>
+                </div>
+                {(oppForm.latitude === '' || oppForm.longitude === '') && (
+                  <p className="form-error" style={{ marginTop: 8 }}>بدون تحديد الموقع لن يتم التحقق من موقع المتدرب عند تسجيل الحضور.</p>
+                )}
               </div>
               <div className="form-group">
                 <label>مدة التدريب</label>

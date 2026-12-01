@@ -6,7 +6,7 @@ import NotesTab from './components/NotesTab';
 import ProfileTab from './components/ProfileTab';
 import TasksTab from './components/TasksTab';
 import ActivitiesTab from './components/ActivitiesTab';
-import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession, MAIN_PORTAL_URL } from './api';
+import { api, getSavedUser, saveSession, getToken, clearSession, consumeHashSession, MAIN_PORTAL_URL, attendancePosition, attendanceErrorAr } from './api';
 import { notificationText, tabForNotification } from './notificationText';
 import { 
   Clock, CheckCircle2, FileText, Building2, Calendar, 
@@ -28,7 +28,7 @@ const REPORT_NOTE_AR = {
   REJECTED: 'تم رفض التقرير، عدّل المحتوى من هنا وأعد إرساله للمشرف.',
 };
 // reports the training provider sends about the trainee
-const PROVIDER_REPORT_AR = { ABSENCE_WARNING: 'إنذار غياب', VISIT: 'تقرير زيارة', APPROVAL: 'إفادة جهة التدريب' };
+const PROVIDER_REPORT_AR = { ABSENCE_WARNING: 'إنذار غياب', APPROVAL: 'إفادة جهة التدريب' };
 const OPP_TYPE_AR = { COOP: 'تدريب تعاوني', SUMMER: 'تدريب صيفي' };
 const APPLICATION_STATUS = {
   PENDING: { label: 'بانتظار ترشيح المشرف الأكاديمي', cls: 'bg-amber-50 text-amber-600' },
@@ -257,6 +257,7 @@ function Portal({ user, onLogout, onNameChange }) {
         else note = 'مكتمل';
       }
 
+      if (r.checkInDistance != null) note = `${note} — 📍 من موقع التدريب (${r.checkInDistance} م)`;
       return { id: `a${r.id}`, day, date, checkIn, checkOut, hours, status, note };
     });
 
@@ -313,17 +314,17 @@ function Portal({ user, onLogout, onNameChange }) {
     }
     setBusy(true);
     try {
-      await api.checkIn(assignment.id);
+      await api.checkIn(assignment.id, await attendancePosition(assignment.opportunity));
       await refreshAttendance(assignment.id);
     } catch (err) {
-      alert(`⚠️ ${err.message}`);
+      alert(`⚠️ ${attendanceErrorAr(err)}`);
     } finally {
       setBusy(false);
     }
   };
 
   const doCheckOut = async () => {
-    await api.checkOut(assignment.id);
+    await api.checkOut(assignment.id, await attendancePosition(assignment.opportunity));
     await refreshAttendance(assignment.id);
   };
 
@@ -340,7 +341,7 @@ function Portal({ user, onLogout, onNameChange }) {
     try {
       await doCheckOut();
     } catch (err) {
-      alert(`⚠️ ${err.message}`);
+      alert(`⚠️ ${attendanceErrorAr(err)}`);
     } finally {
       setBusy(false);
     }
@@ -363,7 +364,7 @@ function Portal({ user, onLogout, onNameChange }) {
       setShowPermissionModal(false);
       setPermissionReason('');
     } catch (err) {
-      alert(`⚠️ ${err.message}`);
+      alert(`⚠️ ${attendanceErrorAr(err)}`);
     } finally {
       setBusy(false);
     }
@@ -803,7 +804,7 @@ function Portal({ user, onLogout, onNameChange }) {
                   <span className="text-slate-400 text-sm">تقارير أسبوعية</span>
                 </div>
                 <p className="text-emerald-600 text-xs mt-4 flex items-center gap-1">
-                  <CheckCircle2 size={14} /> اضغطي للانتقال للتقارير ←
+                  <CheckCircle2 size={14} /> اضغط للانتقال للتقارير ←
                 </p>
               </div>
 
@@ -820,7 +821,7 @@ function Portal({ user, onLogout, onNameChange }) {
                   <span className="text-slate-400 text-sm">إثباتات مصورة</span>
                 </div>
                 <p className="text-emerald-600 text-xs mt-4 flex items-center gap-1">
-                  اضغطي للانتقال لصفحة الأنشطة ←
+                  اضغط للانتقال لصفحة الأنشطة ←
                 </p>
               </div>
             </div>
@@ -917,6 +918,9 @@ function Portal({ user, onLogout, onNameChange }) {
                 <h2 className="text-lg font-bold text-slate-800">تسجيل الحضور والانصراف (M-CheckIn)</h2>
                 <p className="text-xs text-slate-500 mt-1">
                   {assignment ? `في مقر التدريب: ${orgName}` : 'لا يوجد تدريب مسجل لك حالياً'} — يلزم إكمال {REQUIRED_DAILY_HOURS} ساعات عمل يومية.
+                  {assignment?.opportunity?.latitude != null && (
+                    <span className="block mt-1 text-emerald-700">📍 يُقبل الحضور والانصراف من موقع التدريب فقط (ضمن {assignment.opportunity.radiusMeters} متر)، وسيطلب المتصفح إذن الموقع.</span>
+                  )}
                 </p>
               </div>
 
@@ -1173,7 +1177,7 @@ function Portal({ user, onLogout, onNameChange }) {
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
-              <h3 className="font-bold text-slate-800 text-base mb-4">التقارير المرفوعة سابقاً (اضغطي لقراءة التفاصيل)</h3>
+              <h3 className="font-bold text-slate-800 text-base mb-4">التقارير المرفوعة سابقاً (اضغط لقراءة التفاصيل)</h3>
               <div className="space-y-3">
                 {reports.length === 0 && (
                   <p className="text-xs text-slate-400">لا توجد تقارير مرفوعة بعد.</p>

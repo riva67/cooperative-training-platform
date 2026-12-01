@@ -42,10 +42,12 @@ export function consumeHashSession() {
 }
 
 export class ApiError extends Error {
-  constructor(status, message, details) {
+  constructor(status, message, details, data = {}) {
     super(message);
     this.status = status;
     this.details = details;
+    this.code = data.code; // e.g. LOCATION_REQUIRED, OUT_OF_RANGE
+    this.data = data;
   }
 }
 
@@ -79,7 +81,7 @@ async function request(method, path, { body, formData } = {}) {
       clearSession();
       window.dispatchEvent(new Event('auth-expired'));
     }
-    throw new ApiError(res.status, data?.error || 'حدث خطأ غير متوقع', data?.details);
+    throw new ApiError(res.status, data?.error || 'حدث خطأ غير متوقع', data?.details, data || {});
   }
   return data;
 }
@@ -99,8 +101,9 @@ export const api = {
 
   // attendance
   attendance: (assignmentId) => request('GET', `/assignments/${assignmentId}/attendance`),
-  checkIn: (assignmentId) => request('POST', '/attendance/check-in', { body: { assignmentId } }),
-  checkOut: (assignmentId) => request('POST', '/attendance/check-out', { body: { assignmentId } }),
+  // coords: { latitude, longitude, accuracy } from the browser (checked against the training site)
+  checkIn: (assignmentId, coords = {}) => request('POST', '/attendance/check-in', { body: { assignmentId, ...coords } }),
+  checkOut: (assignmentId, coords = {}) => request('POST', '/attendance/check-out', { body: { assignmentId, ...coords } }),
 
   // reports
   reports: () => request('GET', '/reports?limit=100'),
@@ -166,3 +169,54 @@ export const api = {
   changePassword: (currentPassword, newPassword) =>
     request('PATCH', '/auth/password', { body: { currentPassword, newPassword } }),
 };
+
+
+// Asks the browser for the position: high accuracy first, then a quicker low-accuracy attempt.
+// Errors are Arabic and say what to fix (permission, the device's location services, or a timeout).
+function geoMessage(err, purpose) {
+  if (err.code === 1) return `تم رفض إذن الموقع. اضغط على أيقونة القفل بجانب الرابط واسمح بـ «الموقع»، ثم حاول مرة أخرى. ${purpose}`;
+  if (err.code === 2) return 'الجهاز لم يحدد موقعك: فعّل خدمات الموقع للمتصفح من إعدادات النظام (الخصوصية والأمان ← خدمات الموقع)، وتأكد من تشغيل الواي فاي، ثم أعد تشغيل المتصفح وحاول مرة أخرى.';
+  return 'استغرق تحديد موقعك وقتاً أطول من المتوقع. تأكد من تشغيل الواي فاي وحاول مرة أخرى.';
+}
+function getPosition(purpose) {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('المتصفح لا يدعم تحديد الموقع.'));
+      return;
+    }
+    const fail = (err) => reject(new Error(geoMessage(err, purpose)));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve(p.coords),
+      (err) => {
+        if (err.code === 1) { fail(err); return; }
+        // retry without high accuracy (faster, works with Wi-Fi positioning only)
+        navigator.geolocation.getCurrentPosition((p) => resolve(p.coords), fail, { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+}
+
+// The trainee's position for attendance. Resolves to {} when the training site has no location on the map.
+export async function attendancePosition(opportunity) {
+  if (opportunity?.latitude == null || opportunity?.longitude == null) return {};
+  const c = await getPosition('الحضور يُقبل من موقع التدريب فقط.');
+  return { latitude: c.latitude, longitude: c.longitude, accuracy: c.accuracy };
+}
+
+// Arabic text for attendance errors (geofence and the usual ones)
+export function attendanceErrorAr(err) {
+  if (err.code === 'OUT_OF_RANGE') {
+    const d = err.data.distance;
+    const far = d >= 1000 ? `${(d / 1000).toFixed(1)} كم` : `${d} متر`;
+    return `أنت خارج نطاق موقع التدريب: تبعد ${far} عن موقع جهة التدريب، والمسموح ${err.data.radius} متر. سجّل حضورك من مقر التدريب.`;
+  }
+  if (err.code === 'LOCATION_REQUIRED') return 'يجب تحديد موقعك لتسجيل الحضور.';
+  const known = {
+    'You have already checked in today': 'سجلت حضورك اليوم مسبقاً.',
+    'You have already checked out today': 'سجلت انصرافك اليوم مسبقاً.',
+    'Your training has not started yet': 'لم تبدأ فترة تدريبك بعد.',
+    'Your training period has ended': 'انتهت فترة تدريبك.',
+  };
+  return known[err.message] || err.message;
+}

@@ -8,6 +8,7 @@ const { validate } = require('../../middleware/validate');
 const { authenticate } = require('../../middleware/auth');
 const { requireRole } = require('../../middleware/roles');
 const { logAction } = require('../../utils/audit');
+const { notify } = require('../../utils/notify');
 
 const ROLES = ['STUDENT', 'ACADEMIC_SUPERVISOR', 'ORG_SUPERVISOR', 'ADMIN'];
 
@@ -55,6 +56,77 @@ router.param('id', (req, res, next, value) => {
   if (!/^\d+$/.test(value)) return next(new HttpError(400, 'Invalid id'));
   next();
 });
+
+// ───────── Students and their academic supervisor ─────────
+// A new academic supervisor has no students. The administrator assigns students to a supervisor;
+// only then does the supervisor see their applications and nominate them.
+
+// GET /users/students?unassigned=true&search=
+router.get(
+  '/students',
+  validate(z.object({
+    unassigned: z.enum(['true', 'false']).optional(),
+    search: z.string().optional(),
+  }), 'query'),
+  asyncHandler(async (req, res) => {
+    const { unassigned, search } = req.query;
+    const items = await prisma.student.findMany({
+      where: {
+        user: { isActive: true, ...(search && { OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+        ] }) },
+        ...(unassigned === 'true' && { academicSupervisorId: null }),
+      },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        academicSupervisor: { include: { user: { select: { id: true, name: true } } } },
+        _count: { select: { applications: true } },
+      },
+      orderBy: { id: 'desc' },
+    });
+    res.json({ items });
+  })
+);
+
+// PATCH /users/students/:studentId/supervisor  { academicSupervisorId: number | null }
+router.patch(
+  '/students/:studentId/supervisor',
+  validate(z.object({ academicSupervisorId: z.number().int().positive().nullable() })),
+  asyncHandler(async (req, res) => {
+    if (!/^\d+$/.test(req.params.studentId)) throw new HttpError(400, 'Invalid id');
+    const studentId = Number(req.params.studentId);
+    const { academicSupervisorId } = req.body;
+
+    const student = await prisma.student.findUnique({ where: { id: studentId }, include: { user: true } });
+    if (!student) throw new HttpError(404, 'Student not found');
+
+    let supervisor = null;
+    if (academicSupervisorId) {
+      supervisor = await prisma.academicSupervisor.findUnique({ where: { id: academicSupervisorId }, include: { user: true } });
+      if (!supervisor || !supervisor.user.isActive) throw new HttpError(404, 'Academic supervisor not found');
+    }
+
+    const updated = await prisma.student.update({
+      where: { id: studentId },
+      data: { academicSupervisorId },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+        academicSupervisor: { include: { user: { select: { id: true, name: true } } } },
+      },
+    });
+
+    await logAction(req.user.id, 'STUDENT_SUPERVISOR_ASSIGNED', 'Student', studentId, {
+      from: student.academicSupervisorId, to: academicSupervisorId,
+    });
+    if (supervisor && supervisor.id !== student.academicSupervisorId) {
+      await notify(supervisor.userId, `أُسند إليك الطالب ${student.user.name} (${student.universityId}). يمكنك الآن متابعة طلباته وترشيحه للتدريب.`);
+      await notify(student.userId, `تم إسناد المشرف الأكاديمي ${supervisor.user.name} إليك.`);
+    }
+
+    res.json(updated);
+  })
+);
 
 // POST /users  -> create account (+ role profile)
 router.post(

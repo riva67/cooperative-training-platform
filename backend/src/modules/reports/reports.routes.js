@@ -10,12 +10,12 @@ const { assignmentAccessWhere, getAccessibleAssignment } = require('../../utils/
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
 
-const typeEnum = z.enum(['WEEKLY', 'FINAL', 'APPROVAL', 'ABSENCE_WARNING', 'VISIT']);
+const typeEnum = z.enum(['WEEKLY', 'FINAL', 'APPROVAL', 'ABSENCE_WARNING']);
 
 // Who submits which report type
 const STUDENT_TYPES = ['WEEKLY', 'FINAL'];
-const PROVIDER_TYPES = ['APPROVAL', 'ABSENCE_WARNING', 'VISIT']; // إفادة، إنذار غياب، تقرير زيارة
-// Only these are reviewed (approved / rejected); warnings and visit reports are notices
+const PROVIDER_TYPES = ['APPROVAL', 'ABSENCE_WARNING']; // إفادة، إنذار غياب
+// Only these are reviewed (approved / rejected); absence warnings are notices
 const REVIEWABLE = ['WEEKLY', 'FINAL', 'APPROVAL'];
 const statusEnum = z.enum(['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED']);
 
@@ -64,7 +64,7 @@ router.param('id', (req, res, next, value) => {
 
 // POST /reports
 //   STUDENT -> WEEKLY / FINAL on their own assignment
-//   ORG_SUPERVISOR -> APPROVAL / ABSENCE_WARNING / VISIT on their trainee's assignment | ADMIN -> any
+//   ORG_SUPERVISOR -> APPROVAL / ABSENCE_WARNING on their trainee's assignment | ADMIN -> any
 router.post(
   '/reports',
   authenticate,
@@ -76,7 +76,7 @@ router.post(
 
     if (role === 'STUDENT' && !STUDENT_TYPES.includes(type)) throw new HttpError(403, 'Students submit WEEKLY or FINAL reports only');
     if (role === 'ORG_SUPERVISOR' && !PROVIDER_TYPES.includes(type)) {
-      throw new HttpError(403, 'Training providers submit APPROVAL, ABSENCE_WARNING or VISIT reports only');
+      throw new HttpError(403, 'Training providers submit APPROVAL or ABSENCE_WARNING reports only');
     }
     await checkAttachmentOwner(req.user, attachmentId);
 
@@ -97,15 +97,16 @@ router.post(
     await logAction(req.user.id, 'REPORT_SUBMITTED', 'Report', report.id, { type });
 
     if (role === 'STUDENT') {
+      const kind = type === 'FINAL' ? 'التقرير النهائي' : 'تقريراً أسبوعياً';
       await Promise.all([
-        notify(assignment.academicSupervisor.userId, `${req.user.name} submitted a ${type} report: ${title}`),
-        notify(assignment.orgSupervisor.userId, `${req.user.name} submitted a ${type} report: ${title}`),
+        notify(assignment.academicSupervisor.userId, `أرسل ${req.user.name} ${kind}: ${title}`),
+        notify(assignment.orgSupervisor.userId, `أرسل ${req.user.name} ${kind}: ${title}`),
       ]);
     } else {
-      const label = { APPROVAL: 'an approval report', ABSENCE_WARNING: 'an absence warning', VISIT: 'a visit report' }[type] || 'a report';
+      const label = { APPROVAL: 'إفادة جهة التدريب', ABSENCE_WARNING: 'إنذار غياب' }[type] || 'تقريراً';
       await Promise.all([
-        notify(assignment.student.userId, `Your training organization sent ${label}: ${title}`),
-        notify(assignment.academicSupervisor.userId, `The training organization sent ${label} for ${assignment.student.universityId}: ${title}`),
+        notify(assignment.student.userId, `أرسلت جهة التدريب ${label}: ${title}`),
+        notify(assignment.academicSupervisor.userId, `أرسلت جهة التدريب ${label} للطالب ${assignment.student.universityId}: ${title}`),
       ]);
     }
 
@@ -174,7 +175,8 @@ router.patch(
     });
 
     await logAction(req.user.id, `REPORT_${req.body.status}`, 'Report', report.id);
-    await notify(assignment.student.userId, `Your report "${report.title}" was ${req.body.status.toLowerCase()}`);
+    const result = req.body.status === 'APPROVED' ? 'تم اعتماده' : req.body.status === 'REJECTED' ? 'تم رفضه — عدّله وأعد إرساله' : 'قيد المراجعة';
+    await notify(assignment.student.userId, `تقريرك «${report.title}» ${result}`);
 
     res.json(updated);
   })
@@ -208,7 +210,7 @@ router.patch(
       const reviewers = STUDENT_TYPES.includes(report.type)
         ? [assignment.academicSupervisor.userId, assignment.orgSupervisor.userId]
         : [assignment.academicSupervisor.userId];
-      await Promise.all(reviewers.map((uid) => notify(uid, `${req.user.name} resubmitted the report: ${updated.title}`)));
+      await Promise.all(reviewers.map((uid) => notify(uid, `أعاد ${req.user.name} إرسال التقرير: ${updated.title}`)));
     }
 
     res.json(updated);

@@ -73,6 +73,8 @@ export const api = {
   me: () => get('/auth/me'),
 
   supervisedStudents: () => get('/supervisor/students'),
+  // students the administrator assigned to me (empty until assigned), with their applications
+  myStudents: () => get('/supervisor/my-students'),
 
   applications: ({ status } = {}) => get(`/applications?limit=100${status ? `&status=${status}` : ''}`),
   nominate: (applicationId) => request('PATCH', `/applications/${applicationId}/status`, { status: 'NOMINATED' }),

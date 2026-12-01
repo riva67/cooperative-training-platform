@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import './App.css';
+import NotificationBell from './NotificationBell';
 import {
   api, errorAr, getToken, getSavedUser, saveSession, clearSession, consumeHashSession, MAIN_PORTAL_URL,
   ROLE_AR, STATUS_AR, ORG_TYPE_AR, ASSIGNMENT_AR, dmy, dateTime,
@@ -9,7 +10,8 @@ const TABS = [
   { key: 'home', label: 'الرئيسية' },
   { key: 'requests', label: 'طلبات التسجيل', desc: 'اقبل أو ارفض طلبات المشرفين وجهات التدريب.' },
   { key: 'users', label: 'المستخدمون', desc: 'ابحث في الحسابات وفعّلها أو أوقفها.' },
-  { key: 'assignments', label: 'التكليفات', desc: 'أنشئ التكليف للطلاب المقبولين وتابع حالته.' },
+  { key: 'students', label: 'إسناد الطلاب', desc: 'أسند كل طالب لمشرف أكاديمي ليتابع طلباته ويرشّحه للتدريب.' },
+  { key: 'assignments', label: 'اعتماد التدريب', desc: 'اعتمد تدريب الطلاب المقبولين وتابع حالته.' },
   { key: 'organizations', label: 'جهات التدريب', desc: 'استعرض الجهات وأنواعها وفرصها.' },
   { key: 'logs', label: 'سجل العمليات', desc: 'تابع العمليات المهمة التي تمت في النظام.' },
 ];
@@ -31,9 +33,9 @@ const ACTION_AR = {
   APPLICATION_NOMINATED: 'ترشيح طالب',
   APPLICATION_APPROVED: 'قبول طالب',
   APPLICATION_REJECTED: 'رفض طالب',
-  ASSIGNMENT_CREATED: 'إنشاء تكليف',
-  ASSIGNMENT_COMPLETED: 'إكمال تكليف',
-  ASSIGNMENT_CANCELLED: 'إلغاء تكليف',
+  ASSIGNMENT_CREATED: 'اعتماد تدريب',
+  ASSIGNMENT_COMPLETED: 'إكمال تدريب',
+  ASSIGNMENT_CANCELLED: 'إلغاء تدريب',
   REPORT_SUBMITTED: 'إرسال تقرير',
   REPORT_APPROVED: 'اعتماد تقرير',
   REPORT_REJECTED: 'رفض تقرير',
@@ -42,7 +44,16 @@ const ACTION_AR = {
   VISIT_REQUESTED: 'طلب زيارة',
   VISIT_APPROVED: 'موافقة على زيارة',
   VISIT_DECLINED: 'اعتذار عن زيارة',
+  STUDENT_SUPERVISOR_ASSIGNED: 'إسناد طالب لمشرف',
 };
+
+// which tab a notification opens
+function tabForNotification(message) {
+  if (message.includes('طلب تسجيل')) return 'requests';
+  if (message.includes('اعتمد تدريبه')) return 'assignments';
+  if (message.includes('مشرف')) return 'students';
+  return null;
+}
 
 const statusBadge = (s) => (s === 'ACTIVE' ? 'badge' : s === 'PENDING' ? 'badge pending' : 'badge danger');
 
@@ -74,6 +85,11 @@ export default function App() {
   const [orgSupervisors, setOrgSupervisors] = useState({}); // organizationId -> supervisors
   const [assignForms, setAssignForms] = useState({}); // applicationId -> form
 
+  const [students, setStudents] = useState([]);
+  const [studentFilter, setStudentFilter] = useState({ unassigned: 'true', search: '' });
+  const [unassignedCount, setUnassignedCount] = useState(0);
+  const [studentMsg, setStudentMsg] = useState('');
+
   const [organizations, setOrganizations] = useState([]);
   const [logs, setLogs] = useState([]);
 
@@ -98,10 +114,22 @@ export default function App() {
   }, []);
 
   const loadHome = useCallback(() => run(async () => {
-    const [s, p] = await Promise.all([api.stats(), api.users({ status: 'PENDING' })]);
+    const [s, p, u] = await Promise.all([api.stats(), api.users({ status: 'PENDING' }), api.students({ unassigned: 'true' })]);
     setStats(s);
     setPending(p.items);
+    setUnassignedCount(u.items.length);
   }), [run]);
+
+  const loadStudents = useCallback(() => run(async () => {
+    const [list, acad, u] = await Promise.all([
+      api.students(studentFilter),
+      api.users({ role: 'ACADEMIC_SUPERVISOR', status: 'ACTIVE' }),
+      api.students({ unassigned: 'true' }),
+    ]);
+    setStudents(list.items);
+    setAcademics(acad.items.filter((x) => x.academicSupervisor));
+    setUnassignedCount(u.items.length);
+  }), [run, studentFilter]);
 
   const loadUsers = useCallback(() => run(async () => {
     setUsers((await api.users(userFilter)).items);
@@ -138,10 +166,11 @@ export default function App() {
     if (!token) return;
     if (activeTab === 'home' || activeTab === 'requests') loadHome();
     if (activeTab === 'users') loadUsers();
+    if (activeTab === 'students') loadStudents();
     if (activeTab === 'assignments') loadAssignments();
     if (activeTab === 'organizations') loadOrganizations();
     if (activeTab === 'logs') loadLogs();
-  }, [token, activeTab, loadHome, loadUsers, loadAssignments, loadOrganizations, loadLogs]);
+  }, [token, activeTab, loadHome, loadUsers, loadStudents, loadAssignments, loadOrganizations, loadLogs]);
 
   // supervisors of an organization (for the placement form)
   const ensureOrgSupervisors = useCallback(async (orgId, appId) => {
@@ -209,15 +238,28 @@ export default function App() {
     await loadUsers();
   });
 
+  const assignSupervisor = (st, value) => run(async () => {
+    setStudentMsg('');
+    const sup = academics.find((u) => String(u.academicSupervisor.id) === value);
+    const question = sup
+      ? `إسناد الطالب ${st.user.name} إلى المشرف ${sup.name}؟`
+      : `إلغاء إسناد الطالب ${st.user.name} من مشرفه الحالي؟ لن يتمكن المشرف من متابعة طلباته.`;
+    if (!window.confirm(question)) return;
+    await api.setStudentSupervisor(st.id, value ? Number(value) : null);
+    setStudentMsg(sup ? `✅ تم إسناد ${st.user.name} إلى ${sup.name}، ووصل إشعار للمشرف والطالب.` : `✅ تم إلغاء إسناد ${st.user.name}.`);
+    await loadStudents();
+  });
+
   const createAssignment = (app) => run(async () => {
     const form = assignForms[app.id] || {};
-    if (!form.academicSupervisorId || !form.orgSupervisorId) {
+    const academicSupervisorId = form.academicSupervisorId || app.student.academicSupervisorId;
+    if (!academicSupervisorId || !form.orgSupervisorId) {
       setError('اختر المشرف الأكاديمي ومشرف جهة التدريب.');
       return;
     }
     await api.createAssignment({
       applicationId: app.id,
-      academicSupervisorId: Number(form.academicSupervisorId),
+      academicSupervisorId: Number(academicSupervisorId),
       orgSupervisorId: Number(form.orgSupervisorId),
       semester: form.semester || SEMESTERS[0],
       academicYear: (form.academicYear || '1448').trim(),
@@ -227,7 +269,7 @@ export default function App() {
 
   const setAssignmentStatus = (a, status) => run(async () => {
     const word = status === 'CANCELLED' ? 'إلغاء' : 'إكمال';
-    if (!window.confirm(`${word} تكليف الطالب ${a.student.user.name}؟ لا يمكن التراجع.`)) return;
+    if (!window.confirm(`${word} تدريب الطالب ${a.student.user.name}؟ لا يمكن التراجع.`)) return;
     await api.setAssignmentStatus(a.id, status);
     await loadAssignments();
   });
@@ -293,7 +335,10 @@ export default function App() {
 
       <header className="portal-header">
         <div className="brand-title">منصة التدريب التعاوني | لوحة إدارة النظام</div>
-        <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="القائمة">☰</button>
+        <div className="header-actions">
+          <NotificationBell onNavigate={goTo} tabFor={tabForNotification} />
+          <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="القائمة">☰</button>
+        </div>
       </header>
 
       {menuOpen && (
@@ -307,6 +352,7 @@ export default function App() {
               <button key={t.key} className={activeTab === t.key ? 'tab-btn active' : 'tab-btn'} onClick={() => goTo(t.key)}>
                 {t.label}
                 {t.key === 'requests' && pending.length > 0 && ` (${pending.length})`}
+                {t.key === 'students' && unassignedCount > 0 && ` (${unassignedCount})`}
               </button>
             ))}
             <button className="logout-btn" onClick={() => { logout(); window.location.href = MAIN_PORTAL_URL; }}>
@@ -330,6 +376,15 @@ export default function App() {
                   <div>
                     <strong>{pending.length} طلب تسجيل بانتظار موافقتك</strong>
                     <p>اضغط لمراجعة طلبات المشرفين وجهات التدريب.</p>
+                  </div>
+                </div>
+              )}
+              {unassignedCount > 0 && (
+                <div className="note-banner" style={{ cursor: 'pointer' }} onClick={() => goTo('students')}>
+                  <div className="note-icon">🎓</div>
+                  <div>
+                    <strong>{unassignedCount} طالب بدون مشرف أكاديمي</strong>
+                    <p>لا يمكن ترشيح الطالب للتدريب قبل إسناده لمشرف. اضغط لإسنادهم.</p>
                   </div>
                 </div>
               )}
@@ -499,14 +554,77 @@ export default function App() {
           </section>
         )}
 
-        {/* ===== التكليفات ===== */}
+        {/* ===== إسناد الطلاب ===== */}
+        {activeTab === 'students' && (
+          <section className="section">
+            <div className="content-box">
+              <h2 className="section-title">إسناد الطلاب للمشرفين الأكاديميين</h2>
+              <p className="muted">
+                المشرف الأكاديمي لا يرى أي طالب حتى تسنده إليه. بعد الإسناد يتابع المشرف طلبات الطالب ويرشّحه لفرص التدريب.
+              </p>
+              <div className="report-form" style={{ marginBottom: 12 }}>
+                <div className="form-group">
+                  <label>عرض</label>
+                  <select value={studentFilter.unassigned} onChange={(e) => setStudentFilter({ ...studentFilter, unassigned: e.target.value })}>
+                    <option value="true">الطلاب بدون مشرف ({unassignedCount})</option>
+                    <option value="">جميع الطلاب</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>بحث بالاسم أو البريد</label>
+                  <input value={studentFilter.search} onChange={(e) => setStudentFilter({ ...studentFilter, search: e.target.value })} />
+                </div>
+              </div>
+              {studentMsg && <p className="muted">{studentMsg}</p>}
+              {academics.length === 0 && (
+                <p className="form-error">لا يوجد مشرفون أكاديميون مفعّلون. وافق على طلب مشرف من «طلبات التسجيل» أولاً.</p>
+              )}
+              <div style={{ overflowX: 'auto' }}>
+                <table className="custom-table">
+                  <thead>
+                    <tr><th>الطالب</th><th>الرقم الجامعي</th><th>التخصص</th><th>الطلبات</th><th>المشرف الأكاديمي</th></tr>
+                  </thead>
+                  <tbody>
+                    {students.map((st) => (
+                      <tr key={st.id}>
+                        <td>{st.user.name}<br /><small className="muted" dir="ltr">{st.user.email}</small></td>
+                        <td>{st.universityId}</td>
+                        <td>{st.major || '—'}</td>
+                        <td>{st._count.applications}</td>
+                        <td>
+                          <select
+                            value={st.academicSupervisorId || ''}
+                            onChange={(e) => assignSupervisor(st, e.target.value)}
+                            disabled={academics.length === 0}
+                          >
+                            <option value="">— بدون مشرف —</option>
+                            {academics.map((u) => (
+                              <option key={u.academicSupervisor.id} value={u.academicSupervisor.id}>
+                                {u.name}{u.academicSupervisor.department ? ` — ${u.academicSupervisor.department}` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {students.length === 0 && (
+                <p className="muted">{studentFilter.unassigned ? 'كل الطلاب مسندون لمشرفين.' : 'لا توجد نتائج.'}</p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* ===== اعتماد التدريب ===== */}
         {activeTab === 'assignments' && (
           <section className="section">
-            <h2 className="section-title">طلاب مقبولون بانتظار التكليف</h2>
+            <h2 className="section-title">طلاب مقبولون بانتظار اعتماد التدريب</h2>
             <p className="muted">
-              بعد أن تقبل جهة التدريب الطالب، حدد مشرفه الأكاديمي ومشرف الجهة لإنشاء التكليف. يصل إشعار للطالب والمشرفَين.
+              بعد أن تقبل جهة التدريب الطالب، تأكد من مشرفه الأكاديمي (يُختار تلقائياً المشرف المسند للطالب) وحدد مشرف الجهة لاعتماد التدريب. بعد الاعتماد يبدأ الحضور والتقارير، ويصل إشعار للطالب والمشرفَين.
             </p>
-            {approvedApps.length === 0 && <div className="card"><p className="muted" style={{ margin: 0 }}>لا يوجد طلاب بانتظار التكليف.</p></div>}
+            {approvedApps.length === 0 && <div className="card"><p className="muted" style={{ margin: 0 }}>لا يوجد طلاب بانتظار اعتماد التدريب.</p></div>}
             {approvedApps.map((a) => {
               const form = assignForms[a.id] || {};
               const sups = orgSupervisors[a.opportunity.organizationId] || [];
@@ -523,7 +641,7 @@ export default function App() {
                   <div className="report-form">
                     <div className="form-group">
                       <label>المشرف الأكاديمي</label>
-                      <select value={form.academicSupervisorId || ''} onChange={(e) => setForm(a.id, 'academicSupervisorId', e.target.value)}>
+                      <select value={form.academicSupervisorId || a.student.academicSupervisorId || ''} onChange={(e) => setForm(a.id, 'academicSupervisorId', e.target.value)}>
                         <option value="">اختر...</option>
                         {academics.map((u) => (
                           <option key={u.academicSupervisor.id} value={u.academicSupervisor.id}>
@@ -552,13 +670,13 @@ export default function App() {
                       <input value={form.academicYear ?? '1448'} onChange={(e) => setForm(a.id, 'academicYear', e.target.value)} />
                     </div>
                   </div>
-                  <button className="submit-btn" style={{ marginTop: 10 }} onClick={() => createAssignment(a)}>إنشاء التكليف</button>
+                  <button className="submit-btn" style={{ marginTop: 10 }} onClick={() => createAssignment(a)}>اعتماد التدريب</button>
                 </div>
               );
             })}
 
             <div className="content-box" style={{ marginTop: 24 }}>
-              <h2 className="section-title">جميع التكليفات</h2>
+              <h2 className="section-title">التدريبات المعتمدة</h2>
               <div style={{ overflowX: 'auto' }}>
                 <table className="custom-table">
                   <thead>
@@ -586,9 +704,9 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
-              {assignments.length === 0 && <p className="muted">لا توجد تكليفات بعد.</p>}
+              {assignments.length === 0 && <p className="muted">لا توجد تدريبات معتمدة بعد.</p>}
               <p className="muted" style={{ marginTop: 10 }}>
-                عادةً يكتمل التكليف تلقائياً عندما يرصد المشرف الأكاديمي الدرجة النهائية.
+                عادةً يكتمل التدريب تلقائياً عندما يرصد المشرف الأكاديمي الدرجة النهائية.
               </p>
             </div>
           </section>

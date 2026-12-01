@@ -76,7 +76,7 @@ router.post(
     });
 
     await logAction(req.user.id, 'TASK_CREATED', 'Task', task.id);
-    await notify(assignment.student.userId, `New task from ${req.user.name}: ${title}`);
+    await notify(assignment.student.userId, `مهمة جديدة من ${req.user.name}: ${title}`);
     res.status(201).json(task);
   })
 );
@@ -145,7 +145,7 @@ router.patch(
 
     await logAction(req.user.id, `TASK_${status}`, 'Task', task.id);
     if (status === 'DONE' && task.status !== 'DONE') {
-      await notify(task.createdById, `${req.user.name} completed the task: ${task.title}`);
+      await notify(task.createdById, `أنجز ${req.user.name} المهمة: ${task.title}`);
     }
     res.json(updated);
   })

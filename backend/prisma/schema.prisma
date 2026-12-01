@@ -63,7 +63,6 @@ enum ReportType {
   FINAL // student
   APPROVAL // training provider
   ABSENCE_WARNING // training provider: إنذار غياب
-  VISIT // training provider: تقرير زيارة
 }
 
 enum ReportStatus {
@@ -114,8 +113,12 @@ model Student {
   universityId String  @unique
   major        String?
   gpa          Float?
+  // the academic supervisor the administrator assigned to this student (null until assigned).
+  // Only this supervisor sees the student's applications and nominates them.
+  academicSupervisorId Int?
 
-  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  academicSupervisor AcademicSupervisor? @relation(fields: [academicSupervisorId], references: [id], onDelete: SetNull)
   applications Application[]
   assignments  TrainingAssignment[]
 }
@@ -126,6 +129,7 @@ model AcademicSupervisor {
   department String?
 
   user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students    Student[]
   assignments TrainingAssignment[]
   visits      FieldVisit[]
 }
@@ -170,6 +174,10 @@ model TrainingOpportunity {
   location       String?
   target         String? // target major / college
   requirements   String?
+  // training site on the map: the trainee can check in / out only within radiusMeters of this point
+  latitude       Float?
+  longitude      Float?
+  radiusMeters   Int               @default(300)
   status         OpportunityStatus @default(OPEN)
   createdAt      DateTime          @default(now())
 
@@ -237,6 +245,9 @@ model Attendance {
   date         DateTime         @db.Date
   checkIn      DateTime?
   checkOut     DateTime?
+  // distance in meters from the training site when checking in / out (null: no location check)
+  checkInDistance  Int?
+  checkOutDistance Int?
   status       AttendanceStatus @default(PRESENT)
 
   assignment TrainingAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)

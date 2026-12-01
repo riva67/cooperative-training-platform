@@ -91,6 +91,10 @@ export const api = {
   login: (email, password) => request('POST', '/auth/login', { email, password }),
   me: () => get('/auth/me'),
 
+  notifications: () => get('/notifications?limit=30'),
+  markRead: (id) => request('PATCH', `/notifications/${id}/read`),
+  markAllRead: () => request('PATCH', '/notifications/read-all'),
+
   // opportunities of MY organization
   myOpportunities: () => get('/opportunities' + qs({ mine: 'true', limit: 100 })),
   seatsSummary: () => get('/opportunities/summary'),
@@ -146,12 +150,15 @@ export const APP_STATUS_AR = {
 
 export const ymd = (d) => (d ? new Date(d).toISOString().split('T')[0] : '');
 export const dmy = (d) => (d ? ymd(d).split('-').reverse().join('/') : '');
+export const dateTime = (d) =>
+  new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }).format(new Date(d));
 
 // Backend messages -> Arabic (anything unknown is shown as is)
 const ERRORS_AR = {
   'Invalid email or password': 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
   'Validation failed': 'تحقق من البيانات المدخلة.',
   'This trainee has already been evaluated': 'تم تقييم هذا المتدرب مسبقاً.',
+  'Send both latitude and longitude': 'أدخل خط العرض وخط الطول معاً.',
   'The requested time has already passed': 'موعد الزيارة المطلوب قد مضى.',
   'This request was already answered or cancelled': 'تم الرد على هذا الطلب أو إلغاؤه مسبقاً.',
 };

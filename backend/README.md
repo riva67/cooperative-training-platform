@@ -51,7 +51,7 @@ Two more end-to-end checks: `npm run test:flow` (training lifecycle) and `npm ru
 | Applications (`/applications`) | apply, list, nominate/approve/reject; `/opportunities/:id/applicants` (sorted by GPA); `/assignments/:id/letter` (training letter) | ✅ done |
 | Attendance | `/attendance/check-in`, `/attendance/check-out`, `PATCH /attendance/:id`, `POST /attendance/mark`, `/assignments/:id/attendance` | ✅ done |
 | Form (1) commencement | `GET/PATCH /assignments/:id/commencement` (date filled on the first check-in) | ✅ done |
-| Reports | `/reports` (submit with file + week number, list, get), `PATCH /reports/:id` (edit / resubmit), `PATCH /reports/:id/status`; provider types `ABSENCE_WARNING`, `VISIT` | ✅ done |
+| Reports | `/reports` (submit with file + week number, list, get), `PATCH /reports/:id` (edit / resubmit), `PATCH /reports/:id/status`; provider types `APPROVAL`, `ABSENCE_WARNING` | ✅ done |
 | Employment | `PATCH /assignments/:id/employment` (after completion) | ✅ done |
 | Supervision | `/supervisor/students`, `/notes`, `/assignments/:id/notes`, `/final-grades` | ✅ done |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` | ✅ done |

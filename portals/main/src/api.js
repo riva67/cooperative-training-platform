@@ -52,3 +52,8 @@ export const opportunitiesApi = {
     return apiRequest('/opportunities');
   },
 };
+
+// public home page data (no login): counts, training providers, open opportunities
+export const publicApi = {
+  overview: async () => apiRequest('/public/overview'),
+};

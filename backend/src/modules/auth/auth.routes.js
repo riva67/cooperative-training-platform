@@ -121,12 +121,18 @@ router.post(
 
     if (needsApproval) {
       const admins = await userIdsByRole('ADMIN');
-      await Promise.all(admins.map((id) => notify(id, `New ${user.role} registration waiting for approval: ${user.name} (${user.email})`)));
+      const roleAr = { ACADEMIC_SUPERVISOR: 'مشرف أكاديمي', ORG_SUPERVISOR: 'جهة تدريب' }[user.role] || user.role;
+      await Promise.all(admins.map((id) => notify(id, `طلب تسجيل جديد (${roleAr}) بانتظار موافقتك: ${user.name} (${user.email})`)));
       return res.status(201).json({
         pending: true,
         user,
         message: 'Your request was received. You can log in after the administration approves your account.',
       });
+    }
+
+    if (user.role === 'STUDENT') {
+      const admins = await userIdsByRole('ADMIN');
+      await Promise.all(admins.map((id) => notify(id, `سجّل طالب جديد: ${user.name} (${user.email}). أسند له مشرفاً أكاديمياً.`)));
     }
 
     res.status(201).json({ pending: false, token: signToken(user), user });

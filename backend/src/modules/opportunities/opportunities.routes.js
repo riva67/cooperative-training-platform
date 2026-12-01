@@ -27,17 +27,24 @@ const baseFields = {
   location: optionalText(300),
   target: optionalText(200), // target major / college
   requirements: optionalText(3000),
+  // training site on the map (attendance is accepted only within radiusMeters of it)
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  radiusMeters: z.number().int().min(50).max(5000).optional(),
 };
+const bothOrNone = (d) => (d.latitude == null) === (d.longitude == null);
 
 const createSchema = z
   .object({ ...baseFields, organizationId: z.number().int().positive().optional() /* ADMIN only */ })
   .refine((d) => d.endDate > d.startDate, { path: ['endDate'], message: 'endDate must be after startDate' })
-  .refine((d) => !d.deadline || d.deadline <= d.endDate, { path: ['deadline'], message: 'deadline must be before endDate' });
+  .refine((d) => !d.deadline || d.deadline <= d.endDate, { path: ['deadline'], message: 'deadline must be before endDate' })
+  .refine(bothOrNone, { path: ['latitude'], message: 'Send both latitude and longitude' });
 
 const updateSchema = z
   .object({ ...baseFields, type, status })
   .partial()
-  .refine((d) => Object.keys(d).length > 0, { message: 'Send at least one field to change' });
+  .refine((d) => Object.keys(d).length > 0, { message: 'Send at least one field to change' })
+  .refine((d) => !('latitude' in d || 'longitude' in d) || bothOrNone(d), { path: ['latitude'], message: 'Send both latitude and longitude' });
 
 const listQuerySchema = z.object({
   status: status.optional(),

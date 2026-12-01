@@ -1,5 +1,5 @@
-// The backend writes notifications in English. These rules show the ones a student receives in Arabic;
-// anything not listed here is shown as it came.
+// The backend now writes notifications in Arabic. These rules translate older English notifications
+// that may still be stored; anything not listed here is shown as it came.
 const ATTENDANCE_AR = { PRESENT: 'حاضر', ABSENT: 'غائب', LATE: 'متأخر', EXCUSED: 'غائب بعذر' };
 const ASSIGNMENT_AR = { ACTIVE: 'جارٍ', COMPLETED: 'مكتمل', CANCELLED: 'ملغى' };
 const REPORT_RESULT_AR = { approved: 'تم اعتماده', rejected: 'تم رفضه — عدّله وأعد إرساله', submitted: 'قيد المراجعة' };
@@ -45,8 +45,14 @@ export function notificationText(message) {
   return message;
 }
 
-// Which tab a notification opens (matched on the original English text)
+// Which tab a notification opens (Arabic text, or the original English of older notifications)
 export function tabForNotification(message) {
+  if (message.includes('مهمة جديدة')) return 'tasks';
+  if (message.includes('ملاحظة')) return 'notes';
+  if (message.includes('تقرير') || message.includes('إنذار') || message.includes('إفادة')) return 'reports';
+  if (message.includes('تسجيل حالتك')) return 'attendance';
+  if (message.includes('طلب') || message.includes('رشّحك') || message.includes('فرصة')) return 'opportunities';
+  if (message.includes('درجتك') || message.includes('تعيينك') || message.includes('تدريبك') || message.includes('المشرف الأكاديمي')) return 'dashboard';
   const m = message.toLowerCase();
   if (m.startsWith('new task from')) return 'tasks';
   if (m.includes('note')) return 'notes';

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { authApi } from "./api";
+import { useEffect, useState } from "react";
+import { authApi, publicApi } from "./api";
 
 const menu = [
   { label: "الرئيسية", href: "#home" },
@@ -15,10 +15,12 @@ const roles = [
   { id: "supervisor", label: "مشرف" },
 ];
 
-const stats = [
-  { value: "1,101", label: "مشرف أكاديمي" },
-  { value: "1,689", label: "جهة تدريبية" },
-  { value: "25,374", label: "متدرب" },
+// real numbers from GET /public/overview
+const statCards = [
+  { key: "openOpportunities", label: "فرصة تدريبية متاحة" },
+  { key: "organizations", label: "جهة تدريبية" },
+  { key: "academicSupervisors", label: "مشرف أكاديمي" },
+  { key: "trainees", label: "متدرب" },
 ];
 
 const portals = [
@@ -34,7 +36,7 @@ const portals = [
   },
   {
     title: "للمشرفين الأكاديميين",
-    text: "تابع طلابك المتدربين، وراجع تقاريرهم، واعتمد تقييماتهم.",
+    text: "رشّح طلابك لفرص التدريب، وتابع حضورهم وتقاريرهم، وارصد درجاتهم النهائية.",
     cta: "تسجيل المشرفين",
   },
 ];
@@ -42,15 +44,15 @@ const portals = [
 const features = [
   {
     title: "الوصول إلى الفرصة الأنسب",
-    text: "توفّر لك المنصة أدوات بحث متقدمة تُظهر الفرص التدريبية المناسبة لتخصصك ومهاراتك.",
+    text: "تعرض المنصة فرص التدريب المعتمدة من الجهات، فتقدّم عليها ويرشّحك مشرفك الأكاديمي وتصلك قرارات الجهة فوراً.",
   },
   {
     title: "متابعة شاملة لتدريبك",
-    text: "تُدار مراحل التدريب كاملة عبر المنصة، مع متابعة مستمرة للساعات والتقدم والتواصل مع المشرفين.",
+    text: "تسجيل الحضور اليومي، والتقارير الأسبوعية، ومهام جهة التدريب، والتواصل مع المشرف والجهة في مكان واحد.",
   },
   {
     title: "سجلك التدريبي",
-    text: "تتيح المنصة حفظ سجل تدريبك وشهادتك ضمن حسابك، والرجوع إليهما في أي وقت.",
+    text: "خطاب التدريب، وتقييم جهة التدريب، ودرجتك النهائية محفوظة في حسابك ترجع إليها في أي وقت.",
   },
 ];
 
@@ -61,121 +63,17 @@ const quote = {
   image: "6hero.jpg",
 };
 
-const partners = [
-  {
-    name: "جهة حكوميه",
-    location: "الرياض",
-    sector: "القطاع الحكومي",
-    opportunities: 12,
-    trainees: 340,
-    about: "نبذة مختصرة عن الجهة ومجال عملها.",
-    website: "https://example.com",
-    email: "info@example.com",
-    phone: "9200XXXXX",
-  },
-  {
-    name: "جهة تعليمية",
-    location: "جدة",
-    sector: "القطاع التعليمي",
-    opportunities: 8,
-    trainees: 210,
-    about: "نبذة مختصرة عن الجهة ومجال عملها.",
-    website: "https://example.com",
-    email: "info@example.com",
-    phone: "9200XXXXX",
-  },
-  {
-    name: "جهة منشأة",
-    location: "الدمام",
-    sector: "القطاع المنشأة",
-    opportunities: 5,
-    trainees: 120,
-    about: "نبذة مختصرة عن الجهة ومجال عملها.",
-    website: "https://example.com",
-    email: "info@example.com",
-    phone: "9200XXXXX",
-  },
-  {
-    name: "جهة حكومية",
-    location: "أبها",
-    sector: "القطاع الحكومي",
-    opportunities: 4,
-    trainees: 95,
-    about: "نبذة مختصرة عن الجهة ومجال عملها.",
-    website: "https://example.com",
-    email: "info@example.com",
-    phone: "9200XXXXX",
-  },
-  {
-    name: "جهة تعليمية",
-    location: "المدينة المنورة",
-    sector: "القطاع التعليمي",
-    opportunities: 9,
-    trainees: 180,
-    about: "نبذة مختصرة عن الجهة ومجال عملها.",
-    website: "https://example.com",
-    email: "info@example.com",
-    phone: "9200XXXXX",
-  },
-];
+const ORG_TYPE_AR = { PRIVATE: "منشأة خاصة", EDUCATIONAL: "جهة تعليمية", GOVERNMENT: "جهة حكومية" };
+const OPP_TYPE_AR = { COOP: "تدريب تعاوني", SUMMER: "تدريب صيفي" };
+const CARD_IMAGES = ["/hero.jpg", "/1hero.jpg", "/2hero.jpg", "/3hero.jpg", "/4hero.jpg", "/5hero.jpg"];
 
-const opportunities = [
-  {
-    title: "تدريب تعاوني في تقنية المعلومات",
-    org: "اسم الجهة التدريبية",
-    type: "تدريب تعاوني",
-    deadline: "31/10/2026",
-    location: "الرياض",
-    duration: "3 أشهر",
-    target: "مخصص لطلاب كلية الحاسب",
-    open: true,
-    image: "/hero.jpg",
-  },
-  {
-    title: "برنامج مهارات سوق العمل",
-    org: "اسم الجهة التدريبية",
-    type: "تدريب عن بعد",
-    deadline: "30/10/2026",
-    location: "عن بعد",
-    duration: "6 أسابيع",
-    target: "مفتوح لجميع التخصصات",
-    open: true,
-    image: "/1hero.jpg",
-  },
-  {
-    title: "تدريب في الموارد البشرية",
-    org: "اسم الجهة التدريبية",
-    type: "تدريب تعاوني",
-    deadline: "25/10/2026",
-    location: "جدة",
-    duration: "4 أشهر",
-    target: "مخصص لطلاب كلية الأعمال",
-    open: true,
-    image: "/2hero.jpg",
-  },
-  {
-    title: "تدريب في التسويق الرقمي",
-    org: "اسم الجهة التدريبية",
-    type: "تدريب تعاوني",
-    deadline: "22/10/2026",
-    location: "الدمام",
-    duration: "3 أشهر",
-    target: "مخصص لطلاب كلية الإدارة",
-    open: true,
-    image: "/3hero.jpg",
-  },
-  {
-    title: "تدريب في المحاسبة والمالية",
-    org: "اسم الجهة التدريبية",
-    type: "تدريب تعاوني",
-    deadline: "19/10/2026",
-    location: "أبها",
-    duration: "4 أشهر",
-    target: "مخصص لطلاب كلية الأعمال",
-    open: false,
-    image: "/4hero.jpg",
-  },
-];
+const dmy = (d) => (d ? new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/") : "—");
+function durationOf(start, end) {
+  const days = Math.round((new Date(end) - new Date(start)) / 864e5) + 1;
+  if (days < 14) return `${days} يوم`;
+  if (days < 60) return `${Math.round(days / 7)} أسابيع`;
+  return `${Math.round(days / 30)} أشهر`;
+}
 
 const serviceInfo = [
   { label: "الجمهور المستهدف", value: "الطلاب والجهات التدريبية" },
@@ -187,11 +85,9 @@ const serviceInfo = [
 ];
 
 const contact = [
-  { label: "الأسئلة الشائعة", value: "الاطلاع على الأسئلة الشائعة", href: "#" },
-  { label: "رابط الفروع", value: "الاطلاع على رابط الفروع", href: "#" },
-  { label: "أوقات العمل", value: "8 صباحًا - 5 مساءً (من الأحد إلى الخميس)" },
-  { label: "الهاتف", value: "9200XXXXX", href: "tel:9200XXXXX" },
-  { label: "البريد الإلكتروني", value: "info@example.com", href: "mailto:info@example.com" },
+  { label: "الجهة المشرفة", value: "وحدة التدريب التعاوني — الكلية التطبيقية، جامعة نجران" },
+  { label: "أوقات العمل", value: "8 صباحًا - 3 مساءً (من الأحد إلى الخميس)" },
+  { label: "الدعم والاستفسارات", value: "عبر المراسلة داخل المنصة بعد تسجيل الدخول" },
 ];
 
 const passwordFields = [
@@ -261,40 +157,33 @@ function Field({ label, children }) {
   );
 }
 
-function OpportunityCard({ o }) {
+function OpportunityCard({ o, index, onApply }) {
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <img src={o.image} alt="" className="h-40 w-full object-cover" />
+      <img src={CARD_IMAGES[index % CARD_IMAGES.length]} alt="" className="h-40 w-full object-cover" />
       <div className="flex flex-1 flex-col p-5">
-        <span
-          className={`w-fit rounded-md px-2 py-1 text-xs font-medium ${
-            o.open ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
-          }`}
-        >
-          {o.open ? "التقديم متاح" : "التقديم مغلق"}
-        </span>
+        <span className="w-fit rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">التقديم متاح</span>
         <h3 className="mt-3 text-lg font-bold text-slate-800">{o.title}</h3>
-        <p className="mt-1 text-sm font-medium text-emerald-700">{o.org}</p>
+        <p className="mt-1 text-sm font-medium text-emerald-700">{o.organization.name}</p>
 
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
-          <span className="rounded-md bg-slate-100 px-2 py-1">{o.type}</span>
-          <span className="rounded-md bg-slate-100 px-2 py-1">
-            ينتهي التقديم في {o.deadline}
-          </span>
+          <span className="rounded-md bg-slate-100 px-2 py-1">{OPP_TYPE_AR[o.type] || o.type}</span>
+          {o.deadline && <span className="rounded-md bg-slate-100 px-2 py-1">ينتهي التقديم في {dmy(o.deadline)}</span>}
+          <span className="rounded-md bg-slate-100 px-2 py-1">{o.seats} مقاعد</span>
         </div>
 
         <ul className="mt-4 space-y-1 text-sm text-slate-600">
-          <li>موقع التدريب: {o.location}</li>
-          <li>مدة التدريب: {o.duration}</li>
-          <li>{o.target}</li>
+          <li>موقع التدريب: {o.location || o.organization.city || "—"}</li>
+          <li>مدة التدريب: {durationOf(o.startDate, o.endDate)} (يبدأ {dmy(o.startDate)})</li>
+          {o.target && <li>مخصص لـ {o.target}</li>}
         </ul>
 
         <div className="mt-auto pt-5">
           <button
-            disabled={!o.open}
-            className="w-full rounded-lg bg-emerald-700 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"
+            onClick={onApply}
+            className="w-full rounded-lg bg-emerald-700 py-2 text-sm font-medium text-white hover:bg-emerald-800"
           >
-            عرض التفاصيل
+            سجّل دخولك للتقديم
           </button>
         </div>
       </div>
@@ -303,58 +192,25 @@ function OpportunityCard({ o }) {
 }
 
 function PartnerCard({ p }) {
-  const [show, setShow] = useState(false);
-
   return (
     <div className="min-w-[85%] snap-center rounded-xl border border-slate-200 bg-white p-6 md:min-w-0">
       <div className="flex h-16 w-16 items-center justify-center rounded-full border border-slate-200 text-xl font-bold text-emerald-800">
-        {p.name.charAt(0)}
+        {p.name.replace(/^(شركة|مؤسسة)\s+/, "").charAt(0)}
       </div>
       <h3 className="mt-4 font-bold">{p.name}</h3>
-      <p className="mt-1 text-sm text-emerald-700">{p.location}</p>
-      <p className="mt-1 text-sm text-slate-500">{p.sector}</p>
+      <p className="mt-1 text-sm text-emerald-700">{p.city || "—"}</p>
+      <p className="mt-1 text-sm text-slate-500">{ORG_TYPE_AR[p.type]}{p.sector ? ` — ${p.sector}` : ""}</p>
 
       <div className="mt-4 grid grid-cols-2 gap-3 text-center">
         <div className="rounded-lg bg-slate-50 p-3">
-          <div className="text-lg font-extrabold text-emerald-800">{p.opportunities}</div>
-          <div className="text-xs text-slate-500">فرصة تدريبية</div>
+          <div className="text-lg font-extrabold text-emerald-800">{p.openOpportunities}</div>
+          <div className="text-xs text-slate-500">فرصة متاحة</div>
         </div>
         <div className="rounded-lg bg-slate-50 p-3">
           <div className="text-lg font-extrabold text-emerald-800">{p.trainees}</div>
           <div className="text-xs text-slate-500">متدرب</div>
         </div>
       </div>
-
-      {show && (
-        <div className="mt-4 space-y-3 border-t border-slate-200 pt-4 text-sm">
-          <p className="leading-relaxed text-slate-600">{p.about}</p>
-          <p>
-            <span className="text-slate-500">الموقع الإلكتروني: </span>
-            <a href={p.website} target="_blank" rel="noreferrer" className="text-emerald-700 hover:underline">
-              زيارة الموقع
-            </a>
-          </p>
-          <p>
-            <span className="text-slate-500">البريد: </span>
-            <a href={`mailto:${p.email}`} className="text-emerald-700 hover:underline">
-              {p.email}
-            </a>
-          </p>
-          <p>
-            <span className="text-slate-500">الهاتف: </span>
-            <a href={`tel:${p.phone}`} className="text-emerald-700 hover:underline">
-              {p.phone}
-            </a>
-          </p>
-        </div>
-      )}
-
-      <button
-        onClick={() => setShow(!show)}
-        className="mt-5 rounded-lg bg-emerald-700 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-      >
-        {show ? "إخفاء التفاصيل" : "عرض التفاصيل"}
-      </button>
     </div>
   );
 }
@@ -715,6 +571,13 @@ export default function TrainingHomee() {
     setLoginOpen(true);
   };
 
+  // real data for the page (counts, training providers, open opportunities)
+  const [overview, setOverview] = useState(null);
+  const [overviewError, setOverviewError] = useState(false);
+  useEffect(() => {
+    publicApi.overview().then(setOverview).catch(() => setOverviewError(true));
+  }, []);
+
   return (
     <div dir="rtl" className="min-h-screen bg-slate-50 text-slate-800">
       {/* القائمة الجانبية */}
@@ -815,11 +678,13 @@ export default function TrainingHomee() {
 
       {/* الإحصائيات */}
       <section id="stats" className="mx-auto max-w-6xl px-5 py-14">
-        <h2 className="text-xl font-bold md:text-2xl">إنجازاتنا بالأرقام</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {stats.map((s) => (
-            <div key={s.label} className="rounded-xl bg-white p-6 text-center shadow-sm">
-              <div className="text-3xl font-extrabold text-emerald-800">+{s.value}</div>
+        <h2 className="text-xl font-bold md:text-2xl">المنصة بالأرقام</h2>
+        <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+          {statCards.map((s) => (
+            <div key={s.key} className="rounded-xl bg-white p-6 text-center shadow-sm">
+              <div className="text-3xl font-extrabold text-emerald-800">
+                {overview ? overview.stats[s.key] : "—"}
+              </div>
               <div className="mt-1 text-sm text-slate-500">{s.label}</div>
             </div>
           ))}
@@ -897,26 +762,35 @@ export default function TrainingHomee() {
       <section id="partners" className="mx-auto max-w-6xl px-5 py-14">
         <h2 className="text-xl font-bold md:text-2xl">الجهات التدريبية والشركاء</h2>
         <div className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 md:grid md:grid-cols-3 md:overflow-visible">
-          {partners.map((p) => (
-            <PartnerCard key={p.name} p={p} />
+          {(overview?.organizations || []).map((p) => (
+            <PartnerCard key={p.id} p={p} />
           ))}
         </div>
-        <button className="mt-4 w-full rounded-lg border border-slate-300 bg-white py-3 text-sm font-medium hover:bg-slate-100">
-          عرض الكل
-        </button>
+        {overview && overview.organizations.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            لا توجد جهات تدريب مسجلة بعد.
+          </p>
+        )}
       </section>
 
       {/* الفرص التدريبية */}
       <section id="opportunities" className="mx-auto max-w-6xl px-5 pb-14">
         <h2 className="text-xl font-bold md:text-2xl">فرص التدريب الطلابي</h2>
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {opportunities.map((o) => (
-            <OpportunityCard key={o.title} o={o} />
+          {(overview?.opportunities || []).map((o, i) => (
+            <OpportunityCard key={o.id} o={o} index={i} onApply={() => openLogin("student")} />
           ))}
         </div>
-        <button className="mt-6 w-full rounded-lg border border-slate-300 bg-white py-3 text-sm font-medium hover:bg-slate-100">
-          عرض الكل
-        </button>
+        {overview && overview.opportunities.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+            لا توجد فرص تدريبية متاحة للتقديم حالياً.
+          </p>
+        )}
+        {overviewError && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-700">
+            تعذر تحميل البيانات من الخادم. تأكد من تشغيل الـ backend.
+          </p>
+        )}
       </section>
 
       {/* معلومات الخدمة */}
@@ -951,14 +825,6 @@ export default function TrainingHomee() {
               </div>
             ))}
           </dl>
-
-          <a
-            href="/guide.pdf"
-            download
-            className="mt-8 inline-block rounded-lg bg-slate-900 px-5 py-3 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            تحميل دليل المستخدم
-          </a>
         </div>
       </section>
 

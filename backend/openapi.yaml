@@ -351,6 +351,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /users/students:
+    get:
+      tags: [Users]
+      summary: Students with their academic supervisor
+      description: "✅ **Implemented**. **ADMIN only.** `unassigned=true` lists the students that have no academic supervisor yet."
+      parameters:
+        - { name: unassigned, in: query, schema: { type: string, enum: ['true', 'false'] } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200': { description: "{ items: Student[] } with user, academicSupervisor and _count.applications" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /users/students/{studentId}/supervisor:
+    patch:
+      tags: [Users]
+      summary: Assign a student to an academic supervisor
+      description: |
+        ✅ **Implemented**. **ADMIN only.** A new academic supervisor has no students. Only the supervisor a student
+        is assigned to sees the student's applications and nominates them. `null` removes the assignment.
+        The supervisor and the student are notified.
+      parameters:
+        - { name: studentId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [academicSupervisorId]
+              properties:
+                academicSupervisorId: { type: integer, nullable: true }
+      responses:
+        '200': { description: The updated student }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /users/{id}:
     get:
       tags: [Users]
@@ -1169,7 +1207,7 @@ paths:
     post:
       tags: [Reports]
       summary: Submit a report
-      description: "✅ **Implemented**. STUDENT submits `WEEKLY`/`FINAL` reports; the training provider (ORG_SUPERVISOR) submits `APPROVAL`, `ABSENCE_WARNING` (إنذار غياب) or `VISIT` (تقرير زيارة). To attach a Word/PDF file, upload it first with `POST /attachments` and send its `attachmentId`. Status starts as SUBMITTED."
+      description: "✅ **Implemented**. STUDENT submits `WEEKLY`/`FINAL` reports; the training provider (ORG_SUPERVISOR) submits `APPROVAL` or `ABSENCE_WARNING` (إنذار غياب). To attach a Word/PDF file, upload it first with `POST /attachments` and send its `attachmentId`. Status starts as SUBMITTED."
       requestBody:
         required: true
         content:
@@ -1273,7 +1311,7 @@ paths:
     patch:
       tags: [Reports]
       summary: Approve or reject a report
-      description: "✅ **Implemented**. **ORG_SUPERVISOR, ACADEMIC_SUPERVISOR or ADMIN.** Only WEEKLY / FINAL / APPROVAL reports in SUBMITTED status, and not your own report (ABSENCE_WARNING and VISIT are notices). The author is notified."
+      description: "✅ **Implemented**. **ORG_SUPERVISOR, ACADEMIC_SUPERVISOR or ADMIN.** Only WEEKLY / FINAL / APPROVAL reports in SUBMITTED status, and not your own report (ABSENCE_WARNING is a notice). The author is notified."
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -1297,6 +1335,18 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /supervisor/my-students:
+    get:
+      tags: [Supervision]
+      summary: Students the administrator assigned to me
+      description: |
+        ✅ **Implemented**. **ACADEMIC_SUPERVISOR.** Empty until the administrator assigns students.
+        Each student comes with their applications (and opportunity) and their assignments' status.
+      responses:
+        '200': { description: "{ items: Student[] }" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /supervisor/students:
     get:
@@ -2220,8 +2270,8 @@ components:
       enum: [PRESENT, ABSENT, LATE, EXCUSED]
     ReportType:
       type: string
-      enum: [WEEKLY, FINAL, APPROVAL, ABSENCE_WARNING, VISIT]
-      description: "Student: WEEKLY, FINAL. Training provider: APPROVAL, ABSENCE_WARNING (إنذار غياب), VISIT (تقرير زيارة)"
+      enum: [WEEKLY, FINAL, APPROVAL, ABSENCE_WARNING]
+      description: "Student: WEEKLY, FINAL. Training provider: APPROVAL, ABSENCE_WARNING (إنذار غياب)"
     AccountStatus:
       type: string
       enum: [PENDING, ACTIVE, REJECTED, SUSPENDED]
