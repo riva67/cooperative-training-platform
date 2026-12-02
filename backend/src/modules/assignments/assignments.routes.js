@@ -9,6 +9,7 @@ const { requireRole } = require('../../middleware/roles');
 const { assignmentAccessWhere, getAccessibleAssignment } = require('../../utils/access');
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
+const { reopenIfSeatFreed } = require('../../utils/seats');
 
 const userSelect = { id: true, name: true, email: true };
 const fullInclude = {
@@ -166,6 +167,8 @@ router.patch(
     await logAction(req.user.id, `ASSIGNMENT_${status}`, 'TrainingAssignment', id);
     const STATUS_AR = { ACTIVE: 'جارٍ', COMPLETED: 'مكتمل', CANCELLED: 'ملغى' };
     await notify(current.student.userId, `حالة تدريبك الآن: ${STATUS_AR[status]}`);
+    // a cancelled training frees its seat
+    if (status === 'CANCELLED') await reopenIfSeatFreed(current.opportunityId, req.user.id);
 
     res.json(updated);
   })

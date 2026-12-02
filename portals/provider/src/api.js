@@ -170,5 +170,6 @@ export function errorAr(err) {
   if (err.message?.startsWith('Students have already applied')) return 'لا يمكن حذف فرصة تقدّم عليها طلاب. يمكنك إغلاقها بدلاً من ذلك.';
   if (err.message?.startsWith('Seats cannot be lower')) return 'لا يمكن أن يقل عدد المقاعد عن عدد الطلاب المقبولين.';
   if (err.message?.startsWith('All seats of this opportunity are taken')) return 'جميع المقاعد محجوزة. زد عدد المقاعد أو ارفض الطلب.';
+  if (err.message?.startsWith('All seats are taken. Increase the seats')) return 'جميع المقاعد محجوزة. زد عدد المقاعد ليُعاد فتح التقديم تلقائياً.';
   return err.message;
 }
