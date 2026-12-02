@@ -18,16 +18,16 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, unre
   const badges = { notifications: unreadCount, messages: unreadMessages };
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-300 h-screen fixed right-0 top-0 flex flex-col justify-between border-l border-slate-800 shadow-xl z-20 rtl" dir="rtl">
+    <aside className="w-64 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 text-emerald-100 h-screen fixed right-0 top-0 flex flex-col justify-between border-l border-emerald-900 shadow-2xl z-20 rtl" dir="rtl">
       {/* الجزء العلوي: الشعار والعنوان */}
       <div>
-        <div className="p-6 border-b border-slate-800 flex items-center gap-3">
-          <div className="bg-emerald-600 text-white p-2.5 rounded-xl shadow-md shadow-emerald-900/50 flex items-center justify-center">
+        <div className="p-6 border-b border-white/10 flex items-center gap-3">
+          <div className="bg-gradient-to-br from-emerald-400 to-emerald-600 text-white p-2.5 rounded-xl shadow-lg shadow-black/30 ring-1 ring-white/20 flex items-center justify-center">
             <ShieldCheck size={24} />
           </div>
           <div>
             <h2 className="font-bold text-white text-base">بوابة التدريب</h2>
-            <p className="text-[11px] text-emerald-400 font-medium">النظام التعاوني الموحد</p>
+            <p className="text-[11px] text-emerald-300 font-medium">النظام التعاوني الموحد</p>
           </div>
         </div>
 
@@ -42,11 +42,11 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, unre
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-medium transition-all duration-300 transform hover:translate-x-1 ${
                   isActive
-                    ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-900/30 font-bold scale-[1.02]'
-                    : 'text-slate-400 hover:bg-emerald-950/50 hover:text-emerald-300'
+                    ? 'bg-white/95 text-emerald-900 shadow-lg shadow-black/20 font-bold scale-[1.02]'
+                    : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
                 }`}
               >
-                <Icon size={18} className={isActive ? 'text-white' : 'text-emerald-500'} />
+                <Icon size={18} className={isActive ? 'text-emerald-700' : 'text-emerald-300'} />
                 <span className="flex-1 text-right">{item.label}</span>
                 {badges[item.id] > 0 && (
                   <span className="bg-rose-500 text-white text-[10px] font-bold min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center">
@@ -60,10 +60,10 @@ export default function Sidebar({ activeTab, setActiveTab, unreadCount = 0, unre
       </div>
 
       {/* الجزء السفلي: زر تسجيل الخروج */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/40">
+      <div className="p-4 border-t border-white/10 bg-black/15">
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-950/30 hover:text-rose-300 transition"
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-medium text-rose-300 hover:bg-rose-500/15 hover:text-rose-200 transition"
         >
           <LogOut size={18} />
           <span>تسجيل خروج</span>

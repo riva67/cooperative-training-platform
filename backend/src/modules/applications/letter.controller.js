@@ -29,8 +29,10 @@ const generateTrainingLetter = asyncHandler(async (req, res) => {
     startDate: fmt(assignment.startDate),
     endDate: fmt(assignment.endDate),
     content:
-      `إشارة إلى برنامج التدريب التعاوني، نفيد الكلية التطبيقية بجامعة نجران بأن الطالب/ة (${studentName}) ` +
-      `تم قبول تدريبه/ها في ${companyName} للفترة من ${fmt(assignment.startDate)} إلى ${fmt(assignment.endDate)}.`,
+      `إشارة إلى برنامج التدريب التعاوني، تفيدكم الكلية التطبيقية بجامعة نجران بأن الطالب/ة (${studentName}) ` +
+      `ذا الرقم الجامعي (${assignment.student.universityId}) قد تم اعتماد تدريبه/ها لديكم في ${companyName} ` +
+      `للفترة من ${fmt(assignment.startDate)} إلى ${fmt(assignment.endDate)}، ` +
+      `ونأمل تمكينه/ها من مباشرة التدريب في موعده. شاكرين لكم تعاونكم.`,
   });
 });
 
