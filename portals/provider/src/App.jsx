@@ -550,7 +550,7 @@ export default function App() {
         <div className="drawer-bg" onClick={() => setMenuOpen(false)}>
           <nav className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-head">
-              <strong>{currentUser.orgName || 'بوابة جهة التدريب'}</strong>
+              <strong>{currentUser.name || 'بوابة جهة التدريب'}</strong>
               <button className="menu-btn" onClick={() => setMenuOpen(false)}>✕</button>
             </div>
             {TABS.map((t) => (
@@ -584,7 +584,7 @@ export default function App() {
                   <span className="hero-badge">
                     شريك النجاح{currentUser.entityType ? ` — جهة ${currentUser.entityType}` : ''}
                   </span>
-                  <h1>{greet}، أهلاً بك {currentUser.name ? `يا ${currentUser.name}` : 'في بوابتك التدريبية'}</h1>
+                  <h1>{greet}، أهلاً بكم {currentUser.orgName ? `في ${currentUser.orgName}` : 'في بوابتكم التدريبية'}</h1>
                   <p>من هنا تصنع الفرص، وتتابع المتدربين خطوة بخطوة، وتشارك في بناء جيلٍ يفخر به الوطن.</p>
                   <button className="btn btn-light" onClick={() => goTo('opportunities')}>إدارة الفرص المقدمة</button>
                   <button className="btn btn-ghost" onClick={() => goTo('reports')}>إرسال تقرير</button>
