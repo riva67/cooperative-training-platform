@@ -112,6 +112,7 @@ const toUi = (o) => ({
   duration: durationOf(o.startDate, o.endDate),
   target: o.target || '—',
   requirements: o.requirements || '',
+  autoClosed: o.autoClosed,
   latitude: o.latitude,
   longitude: o.longitude,
   radiusMeters: o.radiusMeters,
@@ -483,7 +484,7 @@ export default function App() {
       <div className={item.statusCode === 'OPEN' ? 'ribbon' : 'ribbon late'} />
       <div className="card-head">
         <span className={item.statusCode === 'OPEN' ? 'badge' : 'badge pending'}>
-          {item.statusCode === 'OPEN' ? 'التقديم متاح' : 'التقديم منتهي'}
+          {item.statusCode === 'OPEN' ? 'التقديم متاح' : item.autoClosed ? 'اكتملت المقاعد' : 'التقديم منتهي'}
         </span>
         <div className="logo-circle">{item.icon}</div>
       </div>
@@ -691,7 +692,7 @@ export default function App() {
                 <div className="seat-card" key={o.id}>
                   <div className="seat-head">
                     <h4>{o.icon} {o.title}</h4>
-                    <span className={o.statusCode === 'OPEN' ? 'badge' : 'badge pending'}>{o.status}</span>
+                    <span className={o.statusCode === 'OPEN' ? 'badge' : 'badge pending'}>{o.statusCode === 'CLOSED' && o.autoClosed ? 'اكتملت المقاعد' : o.status}</span>
                   </div>
                   <div className="seat-edit">
                     <label>عدد المقاعد</label>
@@ -968,7 +969,7 @@ export default function App() {
               <div className="modal-top">
                 <div>
                   <span className={selectedOpp.statusCode === 'OPEN' ? 'badge' : 'badge pending'}>
-                    {selectedOpp.statusCode === 'OPEN' ? 'التقديم متاح' : 'التقديم منتهي'}
+                    {selectedOpp.statusCode === 'OPEN' ? 'التقديم متاح' : selectedOpp.autoClosed ? 'اكتملت المقاعد — زد المقاعد لإعادة فتحها' : 'التقديم منتهي'}
                   </span>
                   <h3 style={{ marginTop: 10 }}>{selectedOpp.icon} {selectedOpp.title}</h3>
                   <div className="entity" style={{ marginBottom: 0 }}>{selectedOpp.company}</div>

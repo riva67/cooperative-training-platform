@@ -5,6 +5,7 @@ const { getStudentProfile, getOrgSupervisorProfile, userIdsByRole } = require('.
 const { logAction } = require('../../utils/audit');
 const { notify } = require('../../utils/notify');
 const { todayDate, dateOnly } = require('../../utils/dates');
+const { seatsTaken, closeIfFull } = require('../../utils/seats');
 
 const userSelect = { id: true, name: true, email: true };
 const appInclude = {
@@ -49,6 +50,8 @@ const createApplication = asyncHandler(async (req, res) => {
   if (opportunity.deadline && todayDate() > dateOnly(opportunity.deadline)) {
     throw new HttpError(400, 'The application deadline for this opportunity has passed');
   }
+
+  if ((await seatsTaken(opportunityId)) >= opportunity.seats) throw new HttpError(400, 'All seats of this opportunity are taken');
 
   const active = await prisma.trainingAssignment.count({ where: { studentId: student.id, status: 'ACTIVE' } });
   if (active) throw new HttpError(400, 'You already have an active training assignment');
@@ -146,8 +149,7 @@ const updateStatus = asyncHandler(async (req, res) => {
     throw new HttpError(400, 'This opportunity is closed');
   }
   if (status === 'APPROVED') {
-    const approved = await prisma.application.count({ where: { opportunityId: application.opportunityId, status: 'APPROVED' } });
-    if (approved >= application.opportunity.seats) {
+    if ((await seatsTaken(application.opportunityId)) >= application.opportunity.seats) {
       throw new HttpError(409, 'All seats of this opportunity are taken. Increase the seats or reject the application');
     }
   }
@@ -203,6 +205,9 @@ const updateStatus = asyncHandler(async (req, res) => {
       }
     }
   }
+
+  // the last seat taken -> applications to this opportunity close automatically
+  if (status === 'APPROVED') await closeIfFull(application.opportunityId, req.user.id);
 
   res.json(updated);
 });

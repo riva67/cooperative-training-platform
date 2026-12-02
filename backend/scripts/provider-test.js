@@ -167,10 +167,24 @@ async function main() {
     await api('PATCH', `/applications/${app2Id}/status`, { token: t.academic, body: { status: 'NOMINATED' } });
     r = await api('PATCH', `/applications/${appId}/status`, { token: t.provider, body: { status: 'APPROVED' } });
     check('provider approves the first student', r.status === 200 && r.data.status === 'APPROVED', show(r));
+
+    console.log('Seats: a full opportunity closes by itself and reopens when a seat frees up');
+    r = await api('GET', `/opportunities/${oppId}`, { token: t.provider });
+    check('the last seat taken closes applications automatically', r.data.status === 'CLOSED' && r.data.autoClosed === true && r.data.seatsAvailable === 0, show(r));
+    const app2 = await prisma.application.findUnique({ where: { id: app2Id } });
+    check('the nominated student waiting for a seat is closed (REJECTED)', app2.status === 'REJECTED', `(got ${app2.status})`);
+    r = await api('GET', '/notifications?unread=true&limit=50', { token: t.student2 });
+    check('that student is told the seats are full', r.data.items.some((n) => n.message.includes('اكتملت مقاعد')), show(r));
     r = await api('PATCH', `/applications/${app2Id}/status`, { token: t.provider, body: { status: 'APPROVED' } });
-    check('approving beyond the seats is refused (409)', r.status === 409, show(r));
+    check('the closed application cannot be approved (400)', r.status === 400, show(r));
+    r = await api('PATCH', `/opportunities/${oppId}`, { token: t.provider, body: { status: 'OPEN' } });
+    check('reopening a full opportunity without more seats is refused (400)', r.status === 400, show(r));
     r = await api('GET', '/opportunities/summary', { token: t.provider });
-    check('seats summary', r.status === 200 && r.data.totalSeats === 2 && r.data.seatsTaken === 1 && r.data.seatsAvailable === 1, show(r));
+    check('seats summary still counts the full opportunity', r.status === 200 && r.data.totalSeats === 2 && r.data.seatsTaken === 1 && r.data.seatsAvailable === 1, show(r));
+    r = await api('PATCH', `/opportunities/${oppId}`, { token: t.provider, body: { seats: 2 } });
+    check('more seats reopen applications automatically', r.status === 200 && r.data.status === 'OPEN' && r.data.seatsAvailable === 1, show(r));
+    r = await api('PATCH', `/opportunities/${oppId}`, { token: t.provider, body: { seats: 1 } });
+    check('seats back to the approved count close it again', r.status === 200 && r.data.status === 'CLOSED' && r.data.autoClosed === true, show(r));
 
     console.log('Assignment and form (1)');
     const academic = await prisma.academicSupervisor.findFirst({ where: { user: { email: 'academic@coop.test' } } });

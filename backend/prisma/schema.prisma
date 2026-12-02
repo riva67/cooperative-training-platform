@@ -179,6 +179,8 @@ model TrainingOpportunity {
   longitude      Float?
   radiusMeters   Int               @default(300)
   status         OpportunityStatus @default(OPEN)
+  // true when the platform closed applications because every seat was taken (reopens when a seat frees up)
+  autoClosed     Boolean           @default(false)
   createdAt      DateTime          @default(now())
 
   organization Organization         @relation(fields: [organizationId], references: [id])

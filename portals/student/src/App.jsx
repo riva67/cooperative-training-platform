@@ -545,7 +545,16 @@ function Portal({ user, onLogout, onNameChange }) {
       await refreshApplications();
       alert('✅ تم إرسال طلب التدريب بنجاح!');
     } catch (err) {
-      alert(`⚠️ ${err.message}`);
+      const APPLY_ERRORS_AR = {
+        'This opportunity is closed': 'أُغلق التقديم على هذه الفرصة.',
+        'All seats of this opportunity are taken': 'اكتملت مقاعد هذه الفرصة.',
+        'The application deadline for this opportunity has passed': 'انتهى آخر موعد للتقديم على هذه الفرصة.',
+        'You already have an active training assignment': 'لديك تدريب جارٍ بالفعل.',
+        'You have already applied to this opportunity': 'تقدّمت على هذه الفرصة مسبقاً.',
+      };
+      alert(`⚠️ ${APPLY_ERRORS_AR[err.message] || err.message}`);
+      // the list may be out of date (e.g. the seats just filled up)
+      api.openOpportunities().then((r) => setOpportunities(r.items)).catch(() => {});
     } finally {
       setBusy(false);
     }

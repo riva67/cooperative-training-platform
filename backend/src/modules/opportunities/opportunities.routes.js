@@ -8,6 +8,7 @@ const { authenticate } = require('../../middleware/auth');
 const { requireRole } = require('../../middleware/roles');
 const { getOrgSupervisorProfile } = require('../../utils/profiles');
 const { logAction } = require('../../utils/audit');
+const { seatsTakenMap, seatsTaken, closeIfFull, reopenIfSeatFreed } = require('../../utils/seats');
 
 // Flow kept as agreed: the training provider publishes an opportunity -> students apply ->
 // the application is visible to the academic supervisor and to the training provider (see applications module).
@@ -61,11 +62,7 @@ const include = { organization: true, _count: { select: { applications: true } }
 
 // A seat is taken by every APPROVED application (approved students are then placed with POST /assignments).
 async function withSeats(list) {
-  const ids = list.map((o) => o.id);
-  const approved = ids.length
-    ? await prisma.application.groupBy({ by: ['opportunityId'], where: { opportunityId: { in: ids }, status: 'APPROVED' }, _count: true })
-    : [];
-  const taken = Object.fromEntries(approved.map((r) => [r.opportunityId, r._count]));
+  const taken = await seatsTakenMap(list.map((o) => o.id));
   return list.map(({ _count, ...o }) => {
     const seatsTaken = taken[o.id] || 0;
     return { ...o, applicationsCount: _count.applications, seatsTaken, seatsAvailable: Math.max(o.seats - seatsTaken, 0) };
@@ -131,7 +128,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const where = req.user.role === 'ADMIN' ? {} : { organizationId: (await getOrgSupervisorProfile(req.user)).organizationId };
     const rows = await withSeats(await prisma.trainingOpportunity.findMany({ where, include }));
-    const open = rows.filter((o) => o.status === 'OPEN');
+    const open = rows.filter((o) => o.status === 'OPEN' || o.autoClosed); // a full opportunity still counts
     res.json({
       opportunities: rows.length,
       openOpportunities: open.length,
@@ -196,16 +193,26 @@ router.patch(
     if (end <= start) throw new HttpError(400, 'endDate must be after startDate');
     if (deadline && deadline > end) throw new HttpError(400, 'deadline must be before endDate');
 
-    if (req.body.seats !== undefined) {
-      const taken = await prisma.application.count({ where: { opportunityId: id, status: 'APPROVED' } });
-      if (req.body.seats < taken) {
-        throw new HttpError(400, `Seats cannot be lower than the ${taken} student(s) already approved`);
-      }
+    const taken = await seatsTaken(id);
+    const seats = req.body.seats ?? opp.seats;
+    if (req.body.seats !== undefined && req.body.seats < taken) {
+      throw new HttpError(400, `Seats cannot be lower than the ${taken} student(s) already approved`);
+    }
+    if (req.body.status === 'OPEN' && taken >= seats) {
+      throw new HttpError(400, 'All seats are taken. Increase the seats to reopen applications');
     }
 
-    const updated = await prisma.trainingOpportunity.update({ where: { id }, data: req.body, include });
-
+    // a status chosen by the provider is never an automatic one
+    const data = { ...req.body, ...(req.body.status && { autoClosed: false }) };
+    await prisma.trainingOpportunity.update({ where: { id }, data });
     await logAction(req.user.id, 'OPPORTUNITY_UPDATED', 'TrainingOpportunity', id, { fields: Object.keys(req.body) });
+
+    if (req.body.seats !== undefined) {
+      await reopenIfSeatFreed(id, req.user.id); // more seats -> an auto-closed opportunity opens again
+      await closeIfFull(id, req.user.id);       // seats lowered to the approved count -> closes
+    }
+
+    const updated = await prisma.trainingOpportunity.findUnique({ where: { id }, include });
     res.json((await withSeats([updated]))[0]);
   })
 );
