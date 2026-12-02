@@ -55,6 +55,17 @@ const createApplication = asyncHandler(async (req, res) => {
 
   const active = await prisma.trainingAssignment.count({ where: { studentId: student.id, status: 'ACTIVE' } });
   if (active) throw new HttpError(400, 'You already have an active training assignment');
+  // the training ended -> archive mode, no new applications
+  const completed = await prisma.trainingAssignment.count({ where: { studentId: student.id, status: 'COMPLETED' } });
+  if (completed) throw new HttpError(400, 'You have already completed your training', null, { code: 'ARCHIVED' });
+  // accepted by a provider and waiting for the admin to approve the training (unless that training was cancelled)
+  const accepted = await prisma.application.findMany({ where: { studentId: student.id, status: 'APPROVED' }, select: { opportunityId: true } });
+  for (const a of accepted) {
+    const cancelled = await prisma.trainingAssignment.count({
+      where: { studentId: student.id, opportunityId: a.opportunityId, status: 'CANCELLED' },
+    });
+    if (!cancelled) throw new HttpError(400, 'You have already been accepted in a training opportunity');
+  }
 
   const existing = await prisma.application.findUnique({
     where: { studentId_opportunityId: { studentId: student.id, opportunityId } },

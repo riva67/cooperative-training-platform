@@ -63,6 +63,7 @@ async function main() {
   let opportunityId = null;
   let otherOpportunityId = null;
   let seatOpportunityId = null;
+  let secondOpportunityId = null;
   const tempUserIds = [];
   const academic = await prisma.academicSupervisor.findFirst({ where: { user: { email: 'academic@coop.test' } } });
   const studentProfile = await prisma.student.findFirst({ where: { userId: tempUser.id } });
@@ -237,12 +238,21 @@ async function main() {
       body: { title: 'Flow test seat opportunity', description: 'Temporary', seats: 1, startDate: ymd(addDays(-1)), endDate: ymd(addDays(30)) },
     });
     seatOpportunityId = r.data?.id;
+    r = await api('POST', '/opportunities', {
+      token: t.company,
+      body: { title: 'Flow test second opportunity', description: 'Temporary', seats: 5, startDate: ymd(addDays(-1)), endDate: ymd(addDays(30)) },
+    });
+    secondOpportunityId = r.data?.id;
+    r = await api('POST', '/applications', { token: t.student, body: { opportunityId: secondOpportunityId } });
+    check('a student whose training ended cannot apply again (400 ARCHIVED)', r.status === 400 && r.data.code === 'ARCHIVED', show(r));
     r = await api('POST', '/applications', { token: t.seat, body: { opportunityId: seatOpportunityId } });
     const seatApp = r.data?.id;
     await api('PATCH', `/applications/${seatApp}/status`, { token: t.academic, body: { status: 'NOMINATED' } });
     await api('PATCH', `/applications/${seatApp}/status`, { token: t.company, body: { status: 'APPROVED' } });
     r = await api('GET', `/opportunities/${seatOpportunityId}`, { token: t.company });
     check('the only seat taken -> applications closed', r.data.status === 'CLOSED' && r.data.seatsAvailable === 0, show(r));
+    r = await api('POST', '/applications', { token: t.seat, body: { opportunityId: secondOpportunityId } });
+    check('an accepted student cannot apply to another opportunity (400)', r.status === 400 && r.data.error.startsWith('You have already been accepted'), show(r));
     r = await api('POST', '/assignments', { token: t.admin, body: { applicationId: seatApp, orgSupervisorId: orgSup.id } });
     r = await api('PATCH', `/assignments/${r.data?.id}/status`, { token: t.admin, body: { status: 'CANCELLED' } });
     check('admin cancels the training', r.status === 200 && r.data.status === 'CANCELLED', show(r));
@@ -250,6 +260,8 @@ async function main() {
     check('the seat is free again and applications reopen', r.data.status === 'OPEN' && r.data.seatsAvailable === 1, show(r));
     r = await api('GET', '/notifications?unread=true&limit=50', { token: t.company });
     check('the company is told a seat is free', r.data.items.some((n) => n.message.includes('تحرر مقعد')), show(r));
+    r = await api('POST', '/applications', { token: t.seat, body: { opportunityId: secondOpportunityId } });
+    check('after the training is cancelled the student can apply again (201)', r.status === 201, show(r));
 
     console.log('Notifications and statistics');
     r = await api('GET', '/notifications?unread=true', { token: t.student });
@@ -268,7 +280,7 @@ async function main() {
     check('stats are not available to students (403)', r.status === 403, show(r));
   } finally {
     // cleanup: deleting the opportunity cascades to applications; assignments are removed first
-    for (const id of [opportunityId, otherOpportunityId, seatOpportunityId].filter(Boolean)) {
+    for (const id of [opportunityId, otherOpportunityId, seatOpportunityId, secondOpportunityId].filter(Boolean)) {
       await prisma.trainingAssignment.deleteMany({ where: { opportunityId: id } });
       await prisma.trainingOpportunity.delete({ where: { id } }).catch(() => {});
     }

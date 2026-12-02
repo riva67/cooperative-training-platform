@@ -537,6 +537,8 @@ function Portal({ user, onLogout, onNameChange }) {
 
   // --- 5. فرص التدريب وطلباتي ---
   const appliedIds = new Set(applications.map((a) => a.opportunityId));
+  // accepted by a provider (and that training was not cancelled) -> no more applications
+  const acceptedSomewhere = applications.some((a) => a.status === 'APPROVED' && !(assignment?.status === 'CANCELLED' && assignment.opportunityId === a.opportunityId));
 
   const handleApply = async (opportunityId) => {
     setBusy(true);
@@ -550,6 +552,8 @@ function Portal({ user, onLogout, onNameChange }) {
         'All seats of this opportunity are taken': 'اكتملت مقاعد هذه الفرصة.',
         'The application deadline for this opportunity has passed': 'انتهى آخر موعد للتقديم على هذه الفرصة.',
         'You already have an active training assignment': 'لديك تدريب جارٍ بالفعل.',
+        'You have already completed your training': 'أنهيت تدريبك، وحسابك في وضع الأرشيف.',
+        'You have already been accepted in a training opportunity': 'تم قبولك في فرصة تدريبية، ولا يمكنك التقديم على فرص أخرى.',
         'You have already applied to this opportunity': 'تقدّمت على هذه الفرصة مسبقاً.',
       };
       alert(`⚠️ ${APPLY_ERRORS_AR[err.message] || err.message}`);
@@ -1397,9 +1401,11 @@ function Portal({ user, onLogout, onNameChange }) {
                   const full = o.seatsAvailable === 0;
                   const applied = appliedIds.has(o.id);
                   const hasActiveTraining = assignment?.status === 'ACTIVE';
-                  const blocked = applied || deadlinePassed || full || hasActiveTraining;
+                  const blocked = applied || deadlinePassed || full || hasActiveTraining || archived || acceptedSomewhere;
                   const label = applied ? 'تم التقديم ✅'
+                    : archived ? 'أنهيت تدريبك'
                     : hasActiveTraining ? 'لديك تدريب جارٍ'
+                    : acceptedSomewhere ? 'تم قبولك في فرصة'
                     : deadlinePassed ? 'انتهى موعد التقديم'
                     : full ? 'اكتملت المقاعد'
                     : 'تقديم طلب';

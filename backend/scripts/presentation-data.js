@@ -198,7 +198,7 @@ async function create() {
   }
 
   // ── شهد: completed last semester ──
-  await prisma.application.create({ data: { studentId: stu.shahad.id, opportunityId: opp.mobile.id, status: 'APPROVED' } });
+  await prisma.application.create({ data: { studentId: stu.shahad.id, opportunityId: opp.mobile.id, status: 'APPROVED', createdAt: addDays(opp.mobile.startDate, -40) } });
   const done = await prisma.trainingAssignment.create({
     data: {
       studentId: stu.shahad.id, opportunityId: opp.mobile.id, academicSupervisorId: sup.muna.id,
@@ -244,7 +244,7 @@ async function create() {
   });
 
   // ── ريان: in training for about two weeks ──
-  await prisma.application.create({ data: { studentId: stu.rayan.id, opportunityId: opp.qa.id, status: 'APPROVED' } });
+  await prisma.application.create({ data: { studentId: stu.rayan.id, opportunityId: opp.qa.id, status: 'APPROVED', createdAt: addDays(TRAINING_START, -25) } });
   const active = await prisma.trainingAssignment.create({
     data: {
       studentId: stu.rayan.id, opportunityId: opp.qa.id, academicSupervisorId: sup.muna.id,
