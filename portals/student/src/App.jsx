@@ -736,7 +736,7 @@ function Portal({ user, onLogout, onNameChange }) {
             <span className="text-2xl">🗄️</span>
             <div className="text-sm leading-7 text-emerald-900">
               <strong className="block text-base">حسابك في وضع الأرشيف — انتهى تدريبك</strong>
-              تستطيع الاطلاع على درجتك النهائية وتقييم جهة التدريب وخطاب التدريب وكل سجلاتك، وتسجيل حالة توظيفك بعد التدريب.
+              تستطيع الاطلاع على درجتك النهائية وخطاب التدريب وكل سجلاتك، وتسجيل حالة توظيفك بعد التدريب.
               لا يمكن تسجيل حضور أو إضافة تقارير أو أنشطة أو تحديث المهام.
             </div>
           </div>
