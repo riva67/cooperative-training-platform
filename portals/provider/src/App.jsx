@@ -121,6 +121,16 @@ const toUi = (o) => ({
 
 const statusClass = (s) => (s === 'APPROVED' ? 'badge' : s === 'REJECTED' ? 'badge danger' : 'badge pending');
 
+// the file attached to a report (downloads it), or a dash
+function FileCell({ attachment, onOpen }) {
+  if (!attachment) return '—';
+  return (
+    <button type="button" className="file-link" title={attachment.originalName} onClick={() => onOpen(attachment)}>
+      📎 {attachment.originalName}
+    </button>
+  );
+}
+
 const REPORT_TYPE_AR = { WEEKLY: 'أسبوعي', FINAL: 'نهائي', APPROVAL: 'إفادة', ABSENCE_WARNING: 'إنذار غياب' };
 const REPORT_STATUS_AR = { SUBMITTED: 'بانتظار المراجعة', APPROVED: 'معتمد', REJECTED: 'مرفوض', DRAFT: 'مسودة' };
 
@@ -157,6 +167,9 @@ export default function App() {
 
   const [reports, setReports] = useState([]);
   const [reportData, setReportData] = useState({ assignmentId: '', reportType: '', title: '', details: '' });
+  const [reportFile, setReportFile] = useState(null);
+  const [reportFileKey, setReportFileKey] = useState(0); // resets the file input after sending
+  const [sendingReport, setSendingReport] = useState(false);
   const [reportMsg, setReportMsg] = useState('');
 
   const logout = useCallback(() => {
@@ -402,16 +415,35 @@ export default function App() {
       setReportMsg('اختر المتدرب ونوع التقرير واكتب التفاصيل.');
       return;
     }
+    if (reportFile && reportFile.size > 10 * 1024 * 1024) {
+      setReportMsg('حجم الملف أكبر من 10 ميجابايت.');
+      return;
+    }
     const defaultTitle = { ABSENCE_WARNING: 'إنذار غياب', APPROVAL: 'إفادة جهة التدريب' }[reportType];
+    setSendingReport(true);
     try {
+      const attachmentId = reportFile ? (await api.uploadAttachment(reportFile)).id : undefined;
       await api.submitReport({
         assignmentId: Number(assignmentId), type: reportType, title: title.trim() || defaultTitle, content: details.trim(),
+        ...(attachmentId && { attachmentId }),
       });
       setReportData({ assignmentId: '', reportType: '', title: '', details: '' });
+      setReportFile(null);
+      setReportFileKey((k) => k + 1);
       setReportMsg('✅ تم إرسال التقرير، ووصل إشعار للمتدرب والمشرف الأكاديمي.');
       await Promise.all([loadReports(), loadAll()]);
     } catch (err) {
       setReportMsg(errorAr(err));
+    } finally {
+      setSendingReport(false);
+    }
+  };
+
+  const downloadReportFile = async (attachment) => {
+    try {
+      await api.downloadAttachment(attachment);
+    } catch (err) {
+      alert(errorAr(err));
     }
   };
 
@@ -794,8 +826,21 @@ export default function App() {
                       onChange={(e) => setReportData({ ...reportData, details: e.target.value })}
                     />
                   </div>
+                  <div className="form-group full">
+                    <label>إرفاق ملف (اختياري)</label>
+                    <input
+                      key={reportFileKey}
+                      type="file"
+                      className="file-input"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.txt"
+                      onChange={(e) => setReportFile(e.target.files[0] || null)}
+                    />
+                    <small className="muted">مثل خطاب الإفادة المختوم أو كشف الغياب — PDF أو Word أو صورة، بحد أقصى 10 ميجابايت.</small>
+                  </div>
                   {reportMsg && <p className={reportMsg.startsWith('✅') ? 'muted' : 'form-error'}>{reportMsg}</p>}
-                  <button type="submit" className="submit-btn">إرسال التقرير</button>
+                  <button type="submit" className="submit-btn" disabled={sendingReport}>
+                    {sendingReport ? 'جارٍ الإرسال...' : 'إرسال التقرير'}
+                  </button>
                 </form>
               )}
             </div>
@@ -807,7 +852,7 @@ export default function App() {
               ) : (
                 <table className="custom-table">
                   <thead>
-                    <tr><th>المتدرب</th><th>النوع</th><th>العنوان</th><th>الحالة</th><th>الإجراءات</th></tr>
+                    <tr><th>المتدرب</th><th>النوع</th><th>العنوان</th><th>الملف</th><th>الحالة</th><th>الإجراءات</th></tr>
                   </thead>
                   <tbody>
                     {studentReports.map((r) => (
@@ -815,6 +860,7 @@ export default function App() {
                         <td>{r.submittedBy?.name || traineeName(r.assignmentId)}</td>
                         <td>{REPORT_TYPE_AR[r.type]}{r.weekNumber ? ` (أسبوع ${r.weekNumber})` : ''}</td>
                         <td title={r.content}>{r.title}</td>
+                        <td><FileCell attachment={r.attachment} onOpen={downloadReportFile} /></td>
                         <td>{REPORT_STATUS_AR[r.status]}</td>
                         <td>
                           {r.status === 'SUBMITTED' ? (
@@ -838,7 +884,7 @@ export default function App() {
               ) : (
                 <table className="custom-table">
                   <thead>
-                    <tr><th>المتدرب</th><th>النوع</th><th>العنوان</th><th>التاريخ</th></tr>
+                    <tr><th>المتدرب</th><th>النوع</th><th>العنوان</th><th>الملف</th><th>التاريخ</th></tr>
                   </thead>
                   <tbody>
                     {sentReports.map((r) => (
@@ -846,6 +892,7 @@ export default function App() {
                         <td>{traineeName(r.assignmentId)}</td>
                         <td>{REPORT_TYPE_AR[r.type]}</td>
                         <td title={r.content}>{r.title}</td>
+                        <td><FileCell attachment={r.attachment} onOpen={downloadReportFile} /></td>
                         <td>{dmy(r.createdAt)}</td>
                       </tr>
                     ))}

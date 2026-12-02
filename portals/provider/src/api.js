@@ -117,6 +117,31 @@ export const api = {
   // reports
   reports: (params = {}) => get('/reports' + qs({ limit: 100, ...params })),
   submitReport: (data) => request('POST', '/reports', data),
+  // a file (PDF / Word / image) is uploaded first, then its id is sent with the report
+  uploadAttachment: async (file) => {
+    const form = new FormData();
+    form.append('file', file);
+    let res;
+    try {
+      res = await fetch(`${API_URL}/attachments`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: form });
+    } catch {
+      throw new ApiError(0, 'تعذر الاتصال بالخادم. تأكد من تشغيل الـ backend.');
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, data?.error || 'تعذر رفع الملف', data || {});
+    return data;
+  },
+  // downloads a report's file (it needs the login token, so it goes through a blob)
+  downloadAttachment: async (attachment) => {
+    const res = await fetch(`${API_URL}/attachments/${attachment.id}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new ApiError(res.status, 'تعذر تحميل الملف');
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = attachment.originalName || 'file';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   reviewReport: (id, status) => request('PATCH', `/reports/${id}/status`, { status }),
 
   // field visits requested by academic supervisors
@@ -167,6 +192,8 @@ export function errorAr(err) {
   if (err.code === 'REJECTED') return 'تم رفض طلب التسجيل.' + (err.reason ? ` السبب: ${err.reason}` : '');
   if (err.code === 'SUSPENDED') return 'تم إيقاف حسابك. يرجى التواصل مع إدارة النظام.';
   if (ERRORS_AR[err.message]) return ERRORS_AR[err.message];
+  if (err.message?.startsWith('File type not allowed')) return 'نوع الملف غير مدعوم. المسموح: PDF أو Word أو Excel أو PowerPoint أو صورة PNG / JPG.';
+  if (err.message?.startsWith('File is too large')) return 'حجم الملف أكبر من 10 ميجابايت.';
   if (err.message?.startsWith('Students have already applied')) return 'لا يمكن حذف فرصة تقدّم عليها طلاب. يمكنك إغلاقها بدلاً من ذلك.';
   if (err.message?.startsWith('Seats cannot be lower')) return 'لا يمكن أن يقل عدد المقاعد عن عدد الطلاب المقبولين.';
   if (err.message?.startsWith('All seats of this opportunity are taken')) return 'جميع المقاعد محجوزة. زد عدد المقاعد أو ارفض الطلب.';
