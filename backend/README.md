@@ -14,7 +14,7 @@ npm run db:seed               # creates the test accounts
 npm run dev                   # http://localhost:4000/health
 ```
 
-## Test accounts (password for all: `Password123!`)
+## Test accounts (password for all: `Coop@1448`)
 
 | Role | Email |
 |---|---|

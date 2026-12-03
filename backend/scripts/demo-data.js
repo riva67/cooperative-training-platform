@@ -19,7 +19,7 @@
 require('dotenv').config();
 
 const BASE = process.env.API_URL || `http://localhost:${process.env.PORT || 4000}`;
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Coop@1448';
 const TITLE = 'تدريب تعاوني في تطوير الويب';
 
 async function api(method, path, { token, body } = {}) {

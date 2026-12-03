@@ -15,7 +15,7 @@ const { UPLOAD_DIR } = require('../src/config/uploads');
 
 const prisma = new PrismaClient();
 const BASE = process.env.API_URL || `http://localhost:${process.env.PORT || 4000}`;
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Coop@1448';
 const stamp = Date.now();
 const SMOKE_SUBJECT = `smoke-${stamp}`;
 

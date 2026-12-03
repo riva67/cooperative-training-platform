@@ -22,7 +22,7 @@ info:
     training providers are created with `status: PENDING` and cannot log in until an admin approves them
     (`PATCH /users/{id}/active` with `isActive: true`) or rejects them (`POST /users/{id}/reject`).
 
-    **Test accounts** (password for all: `Password123!`): `admin@coop.test`, `student@coop.test`, `academic@coop.test`, `company@coop.test`.
+    **Test accounts** (password for all: `Coop@1448`): `admin@coop.test`, `student@coop.test`, `academic@coop.test`, `company@coop.test`.
 servers:
   - url: http://localhost:4000
     description: Local development
@@ -168,7 +168,7 @@ paths:
               required: [email, password]
               properties:
                 email: { type: string, format: email, example: admin@coop.test }
-                password: { type: string, example: Password123! }
+                password: { type: string, example: Coop@1448 }
       responses:
         '200':
           description: Login successful

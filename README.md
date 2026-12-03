@@ -90,7 +90,7 @@ Password for every account: `Coop@1448`.
 Two more companies (مؤسسة سحابة الجنوب لخدمات الحوسبة، شركة بيانات الواحة للتحليلات) each have an open opportunity.
 Do not run the automated tests on the presentation database: they need the development accounts below.
 
-## Development and test accounts (password for all: `Password123!`)
+## Development and test accounts (password for all: `Coop@1448`)
 
 Created by `npm run db:seed`. The automated tests use them. For presenting, use the accounts of **Presentation data** above.
 

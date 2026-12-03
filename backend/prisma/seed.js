@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-const PASSWORD = 'Password123!';
+const PASSWORD = 'Coop@1448';
 
 async function main() {
   const passwordHash = await bcrypt.hash(PASSWORD, 10);
@@ -15,12 +15,12 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: 'admin@coop.test' }, update: { phone: '0500000001' },
+    where: { email: 'admin@coop.test' }, update: { phone: '0500000001', passwordHash },
     create: { name: 'System Admin', phone: '0500000001', email: 'admin@coop.test', passwordHash, role: 'ADMIN' },
   });
 
   await prisma.user.upsert({
-    where: { email: 'student@coop.test' }, update: { phone: '0500000002' },
+    where: { email: 'student@coop.test' }, update: { phone: '0500000002', passwordHash },
     create: {
       name: 'Test Student', phone: '0500000002', email: 'student@coop.test', passwordHash, role: 'STUDENT',
       student: { create: { universityId: '4400001', major: 'Computer Science' } },
@@ -28,7 +28,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: 'academic@coop.test' }, update: { phone: '0500000003' },
+    where: { email: 'academic@coop.test' }, update: { phone: '0500000003', passwordHash },
     create: {
       name: 'Dr. Academic Supervisor', phone: '0500000003', email: 'academic@coop.test', passwordHash, role: 'ACADEMIC_SUPERVISOR',
       academicSupervisor: { create: { department: 'Computer Science' } },
@@ -36,7 +36,7 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: 'company@coop.test' }, update: { phone: '0500000004' },
+    where: { email: 'company@coop.test' }, update: { phone: '0500000004', passwordHash },
     create: {
       name: 'Company Supervisor', phone: '0500000004', email: 'company@coop.test', passwordHash, role: 'ORG_SUPERVISOR',
       orgSupervisor: { create: { organizationId: org.id, position: 'Engineering Manager' } },
