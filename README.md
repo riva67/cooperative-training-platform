@@ -71,19 +71,6 @@ start the database (`docker compose up -d`), then run `npx prisma migrate dev` a
 In `backend/.env`, `CORS_ORIGIN` must list the five portal addresses:
 `http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177`
 
-## Test accounts (password for all: `Password123!`)
-
-| Role | E-mail |
-|---|---|
-| Administrator | admin@coop.test |
-| Student | student@coop.test |
-| Academic supervisor | academic@coop.test |
-| Training provider | company@coop.test |
-
-After `npm run db:demo`: trainee `noura@coop.test`, students `sara@coop.test`, `reem@coop.test`, `joud@coop.test`
-(assigned to `academic@coop.test`), `lama@coop.test` (no supervisor yet, to assign in «إسناد الطلاب»),
-and pending registration requests for the administrator.
-
 ## Presentation data
 
 `npm run db:presentation -- --confirm` (in `backend/`) **deletes all data** and creates a realistic start for presenting.
@@ -101,9 +88,26 @@ Password for every account: `Coop@1448`.
 | Training provider – شركة رؤى المستقبل للحلول التقنية | training@ruaa-tech.sa | م. ريم عبدالله الشهري |
 
 Two more companies (مؤسسة سحابة الجنوب لخدمات الحوسبة، شركة بيانات الواحة للتحليلات) each have an open opportunity.
-The automated tests need the test accounts of `npm run db:seed`; do not run them on the presentation database.
+Do not run the automated tests on the presentation database: they need the development accounts below.
+
+## Development and test accounts (password for all: `Password123!`)
+
+Created by `npm run db:seed`. The automated tests use them. For presenting, use the accounts of **Presentation data** above.
+
+| Role | E-mail |
+|---|---|
+| Administrator | admin@coop.test |
+| Student | student@coop.test |
+| Academic supervisor | academic@coop.test |
+| Training provider | company@coop.test |
+
+After `npm run db:demo`: trainee `noura@coop.test`, students `sara@coop.test`, `reem@coop.test`, `joud@coop.test`
+(assigned to `academic@coop.test`), `lama@coop.test` (no supervisor yet, to assign in «إسناد الطلاب»),
+and pending registration requests for the administrator.
 
 ## Automated tests (backend running)
+
+223 automated checks in four suites, run on the development accounts (`npm run db:seed`).
 
 ```bash
 cd backend
@@ -118,18 +122,21 @@ npm run test:tasks      # training tasks and documented activities
 | Feature | Where |
 |---|---|
 | Sign-up with administrator approval (supervisors and providers), organization type | main, admin |
-| Training opportunities with seats and application deadline | provider, student |
+| Training opportunities with seats and application deadline; a full opportunity closes by itself and a cancelled training frees its seat | provider, student |
 | Students assigned to an academic supervisor by the administrator (a new supervisor has no students until then) | admin, supervisor |
 | Applications → nomination (the student's own supervisor, by GPA) → acceptance (provider) → training approval «اعتماد التدريب» (admin) | student, supervisor, provider, admin |
 | Accepting a student closes the student's other open applications (one placement, no blocked seats) | provider, student |
+| No new applications once a student is accepted or after the training has ended | student |
 | Daily check-in / check-out **only within the training site's range on the map (geofence, per opportunity)**, attendance corrections, absence warnings | student, provider, supervisor |
-| Weekly / final reports with files, review and resubmission | student, supervisor, provider |
+| Weekly / final reports with files, review and resubmission; provider reports with an attached file (PDF / Word / image) | student, supervisor, provider |
 | Training tasks (given by the provider, tracked by the student) and activities documented with photos | provider, student, supervisor |
 | Field visits: booked by the supervisor, answered by the provider | supervisor, provider |
-| University forms: (1) trainee commencement, (2) provider evaluation with signature; training letter | provider, supervisor, student |
+| University forms: (1) trainee commencement, (2) provider evaluation with signature; training letter from the college to the training provider | provider, supervisor, student |
 | Final grade (out of 100) and post-training employment | supervisor, student |
+| Archive mode once the training is completed: the student's account becomes read-only, with the grade, the final report and the letter | student |
 | Notifications in Arabic (bell in every portal), messaging with attachments, audit log | all |
 | Impact indicators: opportunities, completion rate, provider satisfaction, employment rate | admin, supervisor |
+| One green visual identity across the five portals | all |
 
 ## Team
 
