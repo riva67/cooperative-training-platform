@@ -697,6 +697,9 @@ paths:
                 location: { type: string, nullable: true }
                 target: { type: string, nullable: true }
                 requirements: { type: string, nullable: true }
+                latitude: { type: number, nullable: true, description: 'Site of the training (send latitude and longitude together)' }
+                longitude: { type: number, nullable: true }
+                radiusMeters: { type: integer, minimum: 50, maximum: 5000, description: 'Attendance range around the site, default 300 m' }
                 status: { $ref: '#/components/schemas/OpportunityStatus' }
       responses:
         '200':
@@ -1065,7 +1068,7 @@ paths:
     post:
       tags: [Attendance]
       summary: Check in for today
-      description: "✅ **Implemented**. **STUDENT only**, on their own ACTIVE assignment. One record per day (409 if already checked in)."
+      description: "✅ **Implemented**. **STUDENT only**, on their own ACTIVE assignment. One record per day (409 if already checked in). When the opportunity has a site, the position is required (400 `LOCATION_REQUIRED`) and must be inside its range (403 `OUT_OF_RANGE` with `distance` and `radius`); the distance is stored."
       requestBody:
         required: true
         content:
@@ -1075,6 +1078,9 @@ paths:
               required: [assignmentId]
               properties:
                 assignmentId: { type: integer }
+                latitude: { type: number, description: "Student's position; required when the opportunity has a site" }
+                longitude: { type: number }
+                accuracy: { type: number, description: Accuracy of the position in metres (up to 100 m is allowed for) }
       responses:
         '201':
           description: Attendance record created
@@ -1094,7 +1100,7 @@ paths:
     post:
       tags: [Attendance]
       summary: Check out for today
-      description: "✅ **Implemented**. **STUDENT only.** Requires an existing check-in for today."
+      description: "✅ **Implemented**. **STUDENT only.** Requires an existing check-in for today. The same location check as the check-in applies."
       requestBody:
         required: true
         content:
@@ -1104,6 +1110,9 @@ paths:
               required: [assignmentId]
               properties:
                 assignmentId: { type: integer }
+                latitude: { type: number, description: "Student's position; required when the opportunity has a site" }
+                longitude: { type: number }
+                accuracy: { type: number, description: Accuracy of the position in metres (up to 100 m is allowed for) }
       responses:
         '200':
           description: "Attendance record updated with checkOut time. If the student leaves before 5 working hours (MIN_WORK_HOURS) the response also has a `warning` message; the check-out is still recorded."
@@ -2119,6 +2128,24 @@ paths:
                   updated: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /public/overview:
+    get:
+      tags: [Statistics]
+      summary: Home page overview (no sign-in)
+      description: "✅ **Implemented**. Public. Counts of academic supervisors, organizations, trainees and open opportunities, the active organizations and up to six open opportunities for the main portal's home page."
+      security: []
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stats: { type: object }
+                  organizations: { type: array, items: { type: object } }
+                  opportunities: { type: array, items: { $ref: '#/components/schemas/Opportunity' } }
+
   /stats/summary:
     get:
       tags: [Statistics]
@@ -2405,6 +2432,10 @@ components:
         location: { type: string, nullable: true }
         target: { type: string, nullable: true, description: Target major / college }
         requirements: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        radiusMeters: { type: integer, description: Attendance range around the site in metres }
+        autoClosed: { type: boolean, description: Closed automatically because all seats were taken }
         status: { $ref: '#/components/schemas/OpportunityStatus' }
         createdAt: { type: string, format: date-time }
         organization: { $ref: '#/components/schemas/Organization' }
@@ -2423,6 +2454,9 @@ components:
         location: { type: string, example: 'Najran, head office' }
         target: { type: string, example: Computer Science }
         requirements: { type: string }
+        latitude: { type: number, example: 17.493012, description: Site of the training (send latitude and longitude together) }
+        longitude: { type: number, example: 44.155218 }
+        radiusMeters: { type: integer, minimum: 50, maximum: 5000, example: 300, description: Attendance range around the site }
 
     Application:
       type: object
